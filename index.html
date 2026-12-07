@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://base-rpc.publicnode.com https://mainnet.base.org https://api.coinbase.com https://api.exchange.coinbase.com https://bsc-rpc.publicnode.com https://rpc.pulsechain.com https://lite-api.jup.ag https://api.geckoterminal.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://base-rpc.publicnode.com https://mainnet.base.org https://api.coinbase.com https://api.exchange.coinbase.com https://bsc-rpc.publicnode.com https://rpc.pulsechain.com https://lite-api.jup.ag https://api.geckoterminal.com https://economia.awesomeapi.com.br; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#111315">
 <meta name="color-scheme" content="dark">
 <title>Pools na Base</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="estilo.css?v=13">
-<script src="app.js?v=13" defer></script>
+<link rel="stylesheet" href="estilo.css?v=14">
+<script src="app.js?v=14" defer></script>
 </head>
 <body>
 <header class="topo">
@@ -30,6 +30,18 @@
     <p class="suave">Lendo o preço do ETH…</p>
   </section>
  </div>
+ <section class="cotacoes" aria-labelledby="tCot">
+  <div class="cot-cab">
+    <h2 id="tCot">Cotações</h2>
+    <div class="periodos" role="group" aria-label="Período dos gráficos">
+      <button type="button" data-periodo="30" aria-pressed="true">30 dias</button>
+      <button type="button" data-periodo="90" aria-pressed="false">90 dias</button>
+      <button type="button" data-periodo="365" aria-pressed="false">1 ano</button>
+    </div>
+  </div>
+  <div class="cot-grade" id="cotacoes"><p class="suave">Lendo as cotações…</p></div>
+  <p class="suave peq">Bitcoin, Ethereum e Solana em dólar pela Coinbase, com o valor em reais embaixo. Dólar em reais pela AwesomeAPI. Fechamento de cada dia; o último ponto é agora.</p>
+ </section>
  <div class="duas">
   <section aria-labelledby="tPos">
     <h2 id="tPos">Suas posições</h2>
@@ -82,7 +94,7 @@
   </section>
 
   <footer>
-    Endereços: <a href="https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments" rel="noopener noreferrer" target="_blank">Uniswap na Base</a> e <a href="https://developers.circle.com/stablecoins/usdc-contract-addresses" rel="noopener noreferrer" target="_blank">USDC da Circle</a>. Preços: a própria pool e a Coinbase. <span class="versao">Versão 13, de 04/12/2026.</span>
+    Endereços: <a href="https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments" rel="noopener noreferrer" target="_blank">Uniswap na Base</a> e <a href="https://developers.circle.com/stablecoins/usdc-contract-addresses" rel="noopener noreferrer" target="_blank">USDC da Circle</a>. Preços: a própria pool e a Coinbase. <span class="versao">Versão 14, de 07/12/2026.</span>
   </footer>
 </main>
 </body>

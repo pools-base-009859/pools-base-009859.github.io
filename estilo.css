@@ -67,6 +67,23 @@ details.rede b .suave{display:block; font-weight:400; font-size:.8125rem}
 .extra > summary{list-style:none}
 form.sol{display:grid; gap:8px; margin:6px 0 4px}
 
+/* cotações */
+.cotacoes{margin-bottom:32px}
+.cot-cab{display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px}
+.cot-cab h2{margin:0}
+.periodos{display:flex; gap:6px}
+.periodos button{min-height:36px; padding:6px 12px}
+.periodos button[aria-pressed="true"]{background:var(--sup2); border-color:var(--destaque); color:var(--tinta)}
+.cot-grade{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:16px; margin-bottom:8px}
+.cot{background:var(--sup); border:1px solid var(--fio); border-radius:12px; padding:16px 18px 12px; min-width:0}
+.cot .graf-cab .rot{margin:0}
+.cot .preco{font-size:1.375rem}
+.cot .preco-sub{margin:0 0 4px}
+.cot svg{width:100%; height:72px; display:block}
+.cot svg polyline{fill:none; stroke-width:1.6; stroke-linejoin:round}
+.cot svg .sobe{stroke:var(--ok)} .cot svg .desce{stroke:var(--alerta)}
+.cot svg text{font:11px "IBM Plex Sans",system-ui,sans-serif; fill:var(--suave)}
+
 /* gráfico do ETH */
 .graf-cab{display:flex; justify-content:space-between; align-items:baseline; gap:12px}
 .preco{font-size:1.75rem; font-weight:500; letter-spacing:-.01em; line-height:1.2}
@@ -171,6 +188,9 @@ footer{margin-top:20px; font-size:.8125rem; color:var(--suave)}
   .topo .conta{order:3; flex-basis:100%}
   .acoes-topo{margin-left:auto}
   .heroi, .duas{grid-template-columns:1fr; gap:16px}
+  .cot-grade{grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px}
+  .cot{padding:12px 12px 8px}
+  .cot .preco{font-size:1.125rem}
   .duas{gap:28px}
   .total b{font-size:2.125rem}
 }

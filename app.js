@@ -296,6 +296,65 @@ async function lerPosicoes() {
 }
 const valorUsd = (sim, q) => sim === 'USDC' ? q : sim === 'ETH' ? q * E.eth : NaN;
 
+// ---------- cotações (BTC, ETH, SOL em dólar; dólar em reais) ----------
+const MOEDAS = [
+  { id: 'BTC', nome: 'Bitcoin', par: 'BTC-USD' },
+  { id: 'ETH', nome: 'Ethereum', par: 'ETH-USD' },
+  { id: 'SOL', nome: 'Solana', par: 'SOL-USD' },
+  { id: 'USD', nome: 'Dólar', par: null },
+];
+const isoDia = ms => new Date(ms).toISOString();
+async function velasCoinbase(par) { // até 1 ano de fechamentos diários, em duas leituras (a Coinbase dá 300 por vez)
+  const agora = Date.now(), dia = 864e5, url = (a, b) => `https://api.exchange.coinbase.com/products/${par}/candles?granularity=86400&start=${isoDia(a)}&end=${isoDia(b)}`;
+  const [v1, v2] = await Promise.all([fetch(url(agora - 280 * dia, agora)), fetch(url(agora - 370 * dia, agora - 280 * dia))].map(p => p.then(r => r.json())));
+  const mapa = new Map();
+  for (const x of [].concat(Array.isArray(v2) ? v2 : [], Array.isArray(v1) ? v1 : [])) if (+x[5] > 0) mapa.set(x[0], +x[4]); // vela sem volume é enchimento da Coinbase, não preço
+  return [...mapa].sort((a, b) => a[0] - b[0]).map(([t, v]) => ({ t, v }));
+}
+async function velasDolar() { // fechamento do dólar em reais dia a dia; o primeiro item da AwesomeAPI é o de agora
+  const d = await (await fetch('https://economia.awesomeapi.com.br/json/daily/USD-BRL/365')).json();
+  const porDia = new Map();
+  for (const x of d) { const t = +x.timestamp, k = new Date(t * 1000).toISOString().slice(0, 10); if (!porDia.has(k)) porDia.set(k, { t, v: +x.bid }); }
+  return [...porDia.values()].sort((a, b) => a.t - b.t);
+}
+async function lerCotacoes() {
+  if (E.cot && Date.now() - E.cot.quando < 600e3) return;
+  const res = await Promise.all(MOEDAS.map(m => (m.par ? velasCoinbase(m.par) : velasDolar()).catch(() => [])));
+  E.cot = { quando: Date.now(), serie: Object.fromEntries(MOEDAS.map((m, i) => [m.id, res[i]])) };
+}
+function desenharCotacoes() {
+  const alvo = $('cotacoes'); if (!alvo || !E.cot) return;
+  const dias = E.periodo || 30, desde = Date.now() / 1000 - dias * 86400;
+  const dolar = E.cot.serie.USD.length ? E.cot.serie.USD[E.cot.serie.USD.length - 1].v : E.usdBrl;
+  alvo.innerHTML = MOEDAS.map(m => {
+    const s = E.cot.serie[m.id].filter(p => p.t >= desde);
+    if (s.length < 2) return `<article class="cot"><p class="rot">${m.nome}</p><p class="suave peq">Não consegui ler agora.</p></article>`;
+    const ult = s[s.length - 1].v, vari = ult / s[0].v - 1, sobe = vari >= 0;
+    const preco = m.id === 'USD' ? brl(ult) : usd(ult), sub = m.id === 'USD' ? 'Um dólar em reais' : brl(ult * dolar);
+    const menor = Math.min(...s.map(p => p.v)), maior = Math.max(...s.map(p => p.v));
+    return `<article class="cot">
+      <div class="graf-cab"><p class="rot">${m.nome}</p><span class="peq ${sobe ? 'ok' : 'alerta'}">${sobe ? '+' : '−'}${fmt(Math.abs(vari) * 100, 1)}%</span></div>
+      <div class="preco">${preco}</div>
+      <p class="preco-sub">${sub}</p>
+      <svg data-moeda="${m.id}" role="img" aria-label="${m.nome} nos últimos ${dias} dias: de ${m.id === 'USD' ? brl(s[0].v) : usd(s[0].v)} para ${preco}, mínima ${m.id === 'USD' ? brl(menor) : usd(menor)} e máxima ${m.id === 'USD' ? brl(maior) : usd(maior)}"></svg>
+    </article>`;
+  }).join('');
+  desenharLinhasCot();
+}
+function desenharLinhasCot() {
+  if (!E.cot) return;
+  const dias = E.periodo || 30, desde = Date.now() / 1000 - dias * 86400;
+  for (const svg of document.querySelectorAll('.cot svg[data-moeda]')) {
+    const s = E.cot.serie[svg.dataset.moeda].filter(p => p.t >= desde), W = Math.max(svg.clientWidth || 240, 120), H = 72, base = 14;
+    const vs = s.map(p => p.v); let lo = Math.min(...vs), hi = Math.max(...vs); const mg = (hi - lo) * 0.08 || hi * 0.01; lo -= mg; hi += mg;
+    const x = i => i * W / (s.length - 1), y = v => 2 + (hi - v) / (hi - lo) * (H - base - 4);
+    const data = t => new Date(t * 1000).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = `<polyline class="${vs[vs.length - 1] >= vs[0] ? 'sobe' : 'desce'}" points="${vs.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}"/>
+      <text x="0" y="${H - 2}">${data(s[0].t)}</text><text x="${W}" y="${H - 2}" text-anchor="end">hoje</text>`;
+  }
+}
+
 // ---------- desenho ----------
 function desenharMercado() {
   const p5 = E.pools[500];
@@ -829,6 +888,7 @@ let lendo = false;
 async function atualizar() {
   if (lendo) return; lendo = true;
   try {
+    lerCotacoes().then(desenharCotacoes).catch(() => {}); // à parte: não atrasa nem derruba a leitura da rede
     await lerCoinbase(); await lerPools(); desenharMercado(); if (!E.fluxoAtivo) desenharFaixas();
     await lerRendimento().catch(() => {}); // sem histórico na rede, o plano sai sem a estimativa
     await lerVelas().catch(() => {}); // sem a Coinbase, a comparação sai sem os dias dentro da faixa
@@ -880,10 +940,11 @@ function ligar() {
   };
   document.addEventListener('input', ev => { if (ev.target.id === 'qEth' || ev.target.id === 'qUsdc') { ev.target.dataset.mexido = '1'; desenharSaldos(); desenharPlano(); } });
   document.addEventListener('change', ev => { if (ev.target.name === 'pool' || ev.target.name === 'faixa') { desenharPlano(); desenharGrafico(); } });
-  let espera; window.addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(desenharGrafico, 150); });
+  let espera; window.addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(() => { desenharGrafico(); desenharLinhasCot(); }, 150); });
   document.addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.id === 'btnAbrir') { acaoAbrir(); return; }
+    if (b.dataset.periodo) { E.periodo = +b.dataset.periodo; document.querySelectorAll('[data-periodo]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); desenharCotacoes(); return; }
     if (b.dataset.max) { const L = livres(); if (!L) return; const c = b.dataset.max === 'eth' ? $('qEth') : $('qUsdc');
       c.value = b.dataset.max === 'eth' ? fmtQ(L.ethUsavel).replace(/\s/g, '') : fmt(L.usdc, 2); c.dataset.mexido = '1'; desenharSaldos(); desenharPlano(); return; }
     const art = b.closest('.posicao'); if (!art || !b.dataset.acao) return;

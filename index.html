@@ -10,8 +10,8 @@
 <meta name="color-scheme" content="dark">
 <title>Pools na Base</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="estilo.css?v=14">
-<script src="app.js?v=14" defer></script>
+<link rel="stylesheet" href="estilo.css?v=15">
+<script src="app.js?v=15" defer></script>
 </head>
 <body>
 <header class="topo">
@@ -66,6 +66,16 @@
       <legend>Faixa de preço</legend>
       <div id="comparar"></div>
       <div class="escolhas faixas" id="escolhaFaixa"></div>
+      <div class="escolher">
+        <p class="rot">Arraste o piso ou o teto no gráfico, ou digite os preços. A faixa marcada passa a ser a sua.</p>
+        <svg class="grafico grafico-faixa" id="grafFaixa" role="img" aria-label="Preço do ETH nos últimos dias com a faixa escolhida; arraste as linhas para mudar o piso e o teto"></svg>
+        <div class="dois limites">
+          <div class="campo"><label for="lPiso">Piso, em US$</label><input id="lPiso" inputmode="decimal" autocomplete="off"></div>
+          <div class="campo"><label for="lTeto">Teto, em US$</label><input id="lTeto" inputmode="decimal" autocomplete="off"></div>
+        </div>
+        <div id="ondeEsta"></div>
+      </div>
+      <div id="riscoIL"></div>
       <div id="comoLer"></div>
     </fieldset>
     <div class="dois">
@@ -94,7 +104,7 @@
   </section>
 
   <footer>
-    Endereços: <a href="https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments" rel="noopener noreferrer" target="_blank">Uniswap na Base</a> e <a href="https://developers.circle.com/stablecoins/usdc-contract-addresses" rel="noopener noreferrer" target="_blank">USDC da Circle</a>. Preços: a própria pool e a Coinbase. <span class="versao">Versão 14, de 07/12/2026.</span>
+    Endereços: <a href="https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments" rel="noopener noreferrer" target="_blank">Uniswap na Base</a> e <a href="https://developers.circle.com/stablecoins/usdc-contract-addresses" rel="noopener noreferrer" target="_blank">USDC da Circle</a>. Preços: a própria pool e a Coinbase. <span class="versao">Versão 15, de 07/12/2026.</span>
   </footer>
 </main>
 </body>

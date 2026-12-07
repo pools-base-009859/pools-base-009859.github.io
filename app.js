@@ -45,6 +45,13 @@ const FAIXAS = [
   { id:'media', r:0.10, nome:'Média', txt:'Meio-termo entre rendimento e tempo dentro da faixa.' },
   { id:'larga', r:0.20, nome:'Larga', txt:'Rende menos por dia, mas sai bem menos e precisa de pouca atenção.' },
 ];
+// a faixa marcada: uma das fixas (r para cada lado) ou a escolhida no gráfico (piso e teto em dólar)
+function faixaAtual() {
+  const id = (document.querySelector('input[name=faixa]:checked') || {}).value || 'media';
+  if (id === 'livre' && E.livre) return { id, nome: 'Sua faixa', livre: true, pa: E.livre.pa, pb: E.livre.pb };
+  return FAIXAS.find(f => f.id === id) || FAIXAS[1];
+}
+const beiradas = (f, P) => f.livre ? [f.pa, f.pb] : [P * (1 - f.r), P * (1 + f.r)];
 const RPCS = ['https://base-rpc.publicnode.com', 'https://mainnet.base.org'];
 
 // ---------- utilidades ----------
@@ -375,9 +382,9 @@ function desenharGrafico() {
   const svg = $('grafico'); if (!svg || !E.velas) return;
   const dias = E.velas.dias, W = Math.max(svg.clientWidth || 520, 240), H = 190, dir = 46, base = 20;
   const fee = +((document.querySelector('input[name=pool]:checked') || {}).value || 500);
-  const f = FAIXAS.find(x => x.id === ((document.querySelector('input[name=faixa]:checked') || {}).value || 'media')) || FAIXAS[1];
+  const f = faixaAtual();
   const P = E.pools[fee] ? E.pools[fee].preco : E.eth, c = E.pools[fee] ? compararFaixa(fee, f, 100) : null;
-  const pa = c ? c.pa : P * (1 - f.r), pb = c ? c.pb : P * (1 + f.r); // as mesmas beiradas do plano (arredondadas como a Uniswap)
+  const pa = c ? c.pa : beiradas(f, P)[0], pb = c ? c.pb : beiradas(f, P)[1]; // as mesmas beiradas do plano (arredondadas como a Uniswap)
   const vals = dias.map(d => d.fecha).concat([E.eth]);
   let lo = Math.min(pa, ...vals), hi = Math.max(pb, ...vals); const m = (hi - lo) * 0.06; lo -= m; hi += m;
   const x = i => i * (W - dir) / (vals.length - 1), y = v => 6 + (hi - v) / (hi - lo) * (H - base - 6);
@@ -392,7 +399,10 @@ function desenharGrafico() {
     <text x="${W - dir + 6}" y="${y(pb) + 4}">${rot(pb)}</text><text x="${W - dir + 6}" y="${y(pa) + 4}">${rot(pa)}</text>
     ${y(topoTxt) < y(pb) - 14 ? `<text x="${W - dir + 6}" y="${y(topoTxt) + 4}">${rot(topoTxt)}</text>` : ''}
     <text x="0" y="${H - 4}">${dataTxt(dias[0].t)}</text><text x="${W - dir}" y="${H - 4}" text-anchor="end">hoje</text>`;
-  $('legendaGraf').textContent = `A faixa pintada é a ${f.nome.toLowerCase()} (${fmt(f.r * 100, 0)}% para cada lado) marcada em "Abrir uma posição", de ${usd(pa)} a ${usd(pb)}, em volta do preço de hoje.`;
+  $('legendaGraf').textContent = f.livre
+    ? `A faixa pintada é a sua, escolhida em "Abrir uma posição", de ${usd(pa)} a ${usd(pb)}.`
+    : `A faixa pintada é a ${f.nome.toLowerCase()} (${fmt(f.r * 100, 0)}% para cada lado) marcada em "Abrir uma posição", de ${usd(pa)} a ${usd(pb)}, em volta do preço de hoje.`;
+  desenharGrafFaixa();
 }
 function regua(x) {
   const lo = Math.min(x.pa, x.p) , hi = Math.max(x.pb, x.p), m = (hi - lo) * 0.25 || x.p * 0.05;
@@ -520,21 +530,25 @@ function desenharFaixas(V) {
   const fee = +document.querySelector('input[name=pool]:checked').value, p = E.pools[fee] ? E.pools[fee].preco : E.eth;
   const atual = (document.querySelector('input[name=faixa]:checked') || {}).value || 'media';
   const conta = E.pools[fee] && E.rend;
+  if (!E.livre && p) E.livre = { pa: p * 0.88, pb: p * 1.12 };
+  const sua = E.livre ? [{ id: 'livre', nome: 'Sua faixa', livre: true, pa: E.livre.pa, pb: E.livre.pb }] : [];
   if (V === undefined) { const pl = planejar(); V = pl && pl.V >= 5 ? pl.V : 100; }
   $('escolhaFaixa').innerHTML = (conta ? '<div class="fx-cab"><span>Faixa</span><span>Rende por dia</span><span>Dias dentro</span><span>Perda na beirada</span></div>' : '') +
-    FAIXAS.map(f => {
+    FAIXAS.concat(sua).map(f => {
       const c = conta ? compararFaixa(fee, f, V) : null;
-      const pa = c ? c.pa : p * (1 - f.r), pb = c ? c.pb : p * (1 + f.r);
+      const pa = c ? c.pa : beiradas(f, p)[0], pb = c ? c.pb : beiradas(f, p)[1];
+      const titulo = f.livre ? `Sua faixa, −${fmt((1 - pa / p) * 100, 0)}% e +${fmt((pb / p - 1) * 100, 0)}%` : `${f.nome}, ${fmt(f.r * 100, 0)}%`;
       const nums = c ? `<span class="n" data-r="Rende por dia">${usd(c.porDia)}</span><span class="n" data-r="Dias dentro">${Number.isFinite(c.dentro) ? `${c.dentro} de ${c.nDias}` : '—'}</span><span class="n" data-r="Perda na beirada">${usd(c.perda)}</span>` : '';
-      return `<label><input type="radio" name="faixa" value="${f.id}" ${f.id === atual ? 'checked' : ''}><span class="fx"><span><b>${f.nome}, ${fmt(f.r * 100, 0)}%</b><small>${p ? `US$ ${fmt(pa, 0)} a ${fmt(pb, 0)}` : ''}</small></span>${nums}</span></label>`;
+      return `<label><input type="radio" name="faixa" value="${f.id}" ${f.id === atual ? 'checked' : ''}><span class="fx"><span><b>${titulo}</b><small>${p ? `US$ ${fmt(pa, 0)} a ${fmt(pb, 0)}` : ''}</small></span>${nums}</span></label>`;
     }).join('');
 }
 
 // ---------- comparar as faixas, em palavras simples ----------
 function compararFaixa(fee, f, V) {
   const pool = E.pools[fee], P = pool.preco, ln = Math.log(1.0001);
-  const tl = Math.floor(Math.log(P * (1 - f.r) / 1e12) / ln / pool.espaco) * pool.espaco;
-  const tu = Math.ceil(Math.log(P * (1 + f.r) / 1e12) / ln / pool.espaco) * pool.espaco;
+  const [ba, bb] = beiradas(f, P), lo = ba / P, hi = bb / P;
+  const tl = Math.floor(Math.log(ba / 1e12) / ln / pool.espaco) * pool.espaco;
+  const tu = Math.ceil(Math.log(bb / 1e12) / ln / pool.espaco) * pool.espaco;
   const sp = pool.sp, sa = 1.0001 ** (tl / 2), sb = 1.0001 ** (tu / 2);
   const e1 = (sb - sp) / (sp * sb) / 1e18, u1 = (sp - sa) / 1e6; // ETH e USDC de uma unidade de liquidez
   const L = V / (e1 * P + u1);
@@ -543,8 +557,8 @@ function compararFaixa(fee, f, V) {
   const noPiso = L * (sb - sa) / (sa * sb) / 1e18 * pa, guardadoPiso = L * e1 * pa + L * u1;
   const noTeto = L * (sb - sa) / 1e6, guardadoTeto = L * e1 * pb + L * u1;
   const perda = Math.max(guardadoPiso - noPiso, guardadoTeto - noTeto);
-  const dentro = E.velas ? E.velas.dias.filter(d => d.min >= d.abre * (1 - f.r) && d.max <= d.abre * (1 + f.r)).length : NaN;
-  return { pa, pb, porDia: E.rend ? L * E.rend.r[fee] : NaN, porDia30: E.rend && E.rend.r30[fee] ? L * E.rend.r30[fee] : NaN,
+  const dentro = E.velas ? E.velas.dias.filter(d => d.min >= d.abre * lo && d.max <= d.abre * hi).length : NaN;
+  return { L, sa, sb, e1, u1, P, V, pa, pb, porDia: E.rend ? L * E.rend.r[fee] : NaN, porDia30: E.rend && E.rend.r30[fee] ? L * E.rend.r30[fee] : NaN,
     perda, dentro, nDias: E.velas ? E.velas.dias.length : 0, fracUsdc: L * u1 / V };
 }
 function desenharComparacao(pl) {
@@ -570,15 +584,121 @@ function desenharComparacao(pl) {
     </ul><p class="suave peq">A escolha da faixa e de quanto colocar é sua.</p></details>`;
 }
 
+// ---------- escolher a faixa no gráfico ----------
+const LIM_FAIXA = 0.4; // o gráfico vai de 40% abaixo a 40% acima do preço de agora
+function dominioFaixa(P, vals) {
+  let lo = Math.min(P * (1 - LIM_FAIXA), ...vals), hi = Math.max(P * (1 + LIM_FAIXA), ...vals);
+  return [lo, hi];
+}
+function marcarSua(pa, pb) {
+  const fee = +document.querySelector('input[name=pool]:checked').value, P = E.pools[fee] ? E.pools[fee].preco : E.eth;
+  if (!P) return;
+  E.livre = { pa: Math.min(Math.max(pa, P * (1 - LIM_FAIXA)), P * 0.995), pb: Math.max(Math.min(pb, P * (1 + LIM_FAIXA)), P * 1.005) };
+  let r = document.querySelector('input[name=faixa][value=livre]');
+  if (!r) { desenharFaixas(); r = document.querySelector('input[name=faixa][value=livre]'); }
+  if (r) r.checked = true;
+}
+function desenharGrafFaixa() {
+  const svg = $('grafFaixa'); if (!svg || !E.velas || !E.eth) return;
+  const fee = +document.querySelector('input[name=pool]:checked').value, f = faixaAtual();
+  const P = E.pools[fee] ? E.pools[fee].preco : E.eth, c = E.pools[fee] ? compararFaixa(fee, f, 100) : null;
+  const [ba, bb] = beiradas(f, P), pa = E.arraste ? ba : (c ? c.pa : ba), pb = E.arraste ? bb : (c ? c.pb : bb);
+  const dias = E.velas.dias, vals = dias.map(d => d.fecha).concat([E.eth]);
+  const W = Math.max(svg.clientWidth || 520, 240), H = 240, dir = 92, base = 20;
+  const [lo, hi] = dominioFaixa(P, vals);
+  const x = i => i * (W - dir) / (vals.length - 1), y = v => 8 + (hi - v) / (hi - lo) * (H - base - 16);
+  E.grafFaixa = { lo, hi, H, base, P };
+  const pct = v => (v >= P ? '+' : '−') + fmt(Math.abs(v / P - 1) * 100, 1) + '%';
+  const dataTxt = t => new Date(t * 1000).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  const linha = (v, nome) => `<line class="beirada" x1="0" x2="${W - dir + 4}" y1="${y(v)}" y2="${y(v)}"/>
+    <circle class="pega" cx="${W - dir + 4}" cy="${y(v)}" r="7"/>
+    <text class="forte" x="${W - dir + 16}" y="${ty(v, nome)}">${nome} ${fmt(v, 0)}</text><text x="${W - dir + 16}" y="${ty(v, nome) + 14}">${pct(v)}</text>`;
+  const ty = (v, nome) => nome === 'Teto' ? Math.max(12, y(v) - 24) : Math.min(H - base - 18, y(v) + 16); // teto escrito acima da linha, piso abaixo
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = `<rect class="banda-g" x="0" y="${y(pb)}" width="${W - dir + 4}" height="${y(pa) - y(pb)}"/>
+    <line class="agora" x1="0" x2="${W - dir + 4}" y1="${y(P)}" y2="${y(P)}"/>
+    <polyline class="linha-g" points="${vals.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}"/>
+    <circle class="ponto" cx="${x(vals.length - 1)}" cy="${y(E.eth)}" r="4"/>
+    ${linha(pb, 'Teto')}${linha(pa, 'Piso')}
+    ${y(pa) - y(P) > 16 && y(P) - y(pb) > 16 ? `<text x="${W - dir + 16}" y="${y(P) + 4}">agora ${fmt(P, 0)}</text>` : ''}
+    <text x="0" y="${H - 4}">${dataTxt(dias[0].t)}</text><text x="${W - dir}" y="${H - 4}" text-anchor="end">hoje</text>`;
+  for (const [id, v] of [['lPiso', pa], ['lTeto', pb]]) if (document.activeElement !== $(id)) $(id).value = fmt(v, 2);
+  // onde o preço está dentro da faixa
+  const caminho = (P - pa) / (pb - pa);
+  $('ondeEsta').innerHTML = regua({ pa, pb, p: P, dentro: true }) +
+    `<p class="onde">O ETH está em <b>${usd(P)}</b>, a ${fmt(caminho * 100, 0)}% do caminho entre o piso e o teto: se <b>cair ${fmt((1 - pa / P) * 100, 1)}%</b> ou <b>subir ${fmt((pb / P - 1) * 100, 1)}%</b>, sai da faixa e para de render.${caminho < 0.25 ? ' Está perto do piso.' : caminho > 0.75 ? ' Está perto do teto.' : ''}</p>`;
+  posicionar($('ondeEsta'));
+}
+function yParaPreco(ev) {
+  const svg = $('grafFaixa'), g = E.grafFaixa, r = svg.getBoundingClientRect();
+  const py = (ev.clientY - r.top) * g.H / r.height;
+  return g.hi - (py - 8) / (g.H - g.base - 16) * (g.hi - g.lo);
+}
+function ligarGrafFaixa() {
+  const svg = $('grafFaixa'); if (!svg) return;
+  let quadro = 0;
+  svg.addEventListener('pointerdown', ev => {
+    if (!E.grafFaixa) return;
+    const f = faixaAtual(), [pa, pb] = beiradas(f, E.grafFaixa.P), v = yParaPreco(ev);
+    E.arraste = Math.abs(v - pa) <= Math.abs(v - pb) ? 'pa' : 'pb'; // pega a linha mais perto do dedo
+    marcarSua(pa, pb);
+    svg.setPointerCapture(ev.pointerId); mover(ev); ev.preventDefault();
+  });
+  const mover = ev => {
+    if (!E.arraste) return;
+    const v = yParaPreco(ev), [pa, pb] = [E.livre.pa, E.livre.pb];
+    if (E.arraste === 'pa') marcarSua(v, pb); else marcarSua(pa, v);
+    cancelAnimationFrame(quadro); quadro = requestAnimationFrame(desenharGrafFaixa);
+  };
+  svg.addEventListener('pointermove', mover);
+  const soltar = () => { if (!E.arraste) return; E.arraste = null; desenharPlano(); desenharGrafico(); };
+  svg.addEventListener('pointerup', soltar); svg.addEventListener('pointercancel', soltar);
+  for (const id of ['lPiso', 'lTeto']) $(id).addEventListener('change', () => {
+    const preco = s => { s = String(s || '').trim().replace(/^US\$\s*/, ''); return /^\d{1,3}(\.\d{3})+$/.test(s) ? +s.replace(/\./g, '') : lerNum(s); }; // 1.400 é mil e quatrocentos
+    const a = preco($('lPiso').value), b = preco($('lTeto').value);
+    if (a > 0 && b > a) { marcarSua(a, b); desenharPlano(); desenharGrafico(); }
+  });
+}
+
+// ---------- perda impermanente da faixa marcada ----------
+// quanto a posição fica atrás de só ter guardado as moedas se o ETH for a outro preço, e quantos dias de taxa cobrem isso
+function valorPosicao(c, p) {
+  const s = Math.min(Math.max(Math.sqrt(p / 1e12), c.sa), c.sb);
+  const eth = c.L * (c.sb - s) / (s * c.sb) / 1e18, usdc = c.L * (s - c.sa) / 1e6;
+  return eth * p + usdc;
+}
+function desenharIL() {
+  const el = $('riscoIL'); if (!el) return;
+  const fee = +document.querySelector('input[name=pool]:checked').value;
+  if (!E.pools[fee]) { el.innerHTML = ''; return; }
+  const pl = planejar(), V = pl && pl.V >= 5 ? pl.V : 100, c = compararFaixa(fee, faixaAtual(), V), P = c.P;
+  const pontos = [
+    [c.pa * 0.9, '10% abaixo do piso'], [c.pa, 'no piso'], [(P + c.pa) / 2, 'no meio até o piso'],
+    [P, 'como hoje'], [(P + c.pb) / 2, 'no meio até o teto'], [c.pb, 'no teto'], [c.pb * 1.1, '10% acima do teto']];
+  const linhas = pontos.map(([p, nome]) => {
+    const pos = valorPosicao(c, p), guardado = c.L * c.e1 * p + c.L * c.u1, perda = guardado - pos;
+    const dias = Number.isFinite(c.porDia) && c.porDia > 0 ? perda / c.porDia : NaN;
+    const hoje = Math.abs(p - P) < 1e-9;
+    return `<tr${hoje ? ' class="hoje"' : ''}><td>${fmt(p, 2)}<small>${nome}, ${p >= P ? '+' : '−'}${fmt(Math.abs(p / P - 1) * 100, 1)}%</small></td>
+      <td>${fmt(pos, 2)}</td><td>${fmt(guardado, 2)}</td>
+      <td>${hoje ? '—' : `<span class="${perda > 0.005 ? 'alerta' : ''}">−${fmt(Math.max(perda, 0), 2)}</span><small>${fmt(perda / guardado * 100, 1)}%${Number.isFinite(dias) ? `, ${fmt(dias, dias < 10 ? 1 : 0)} dias de taxa` : ''}</small>`}</td></tr>`;
+  }).join('');
+  el.innerHTML = `<div class="il"><h3>Risco de perda impermanente</h3>
+    <p class="peq suave">Para ${pl && pl.V >= 5 ? `os ${usd(V)} dos campos abaixo` : 'cada US$ 100 colocados'} nesta faixa. É quanto a posição fica atrás de você só ter guardado as moedas, se o ETH for a cada preço. Some se o preço voltar para o de hoje; vira perda de verdade se você tirar a posição com o preço longe. "Dias de taxa" é quantos dias rendendo dentro da faixa, pela média dos últimos 7 dias, pagam essa perda.</p>
+    <table><thead><tr><th>Se o ETH for a (US$)</th><th>A posição vale (US$)</th><th>Guardado valeria (US$)</th><th>Perda (US$)</th></tr></thead><tbody>${linhas}</tbody></table>
+    <p class="peq suave">Fora da faixa a posição fica parada numa moeda só: abaixo do piso, toda em ETH, e a perda continua crescendo enquanto cai; acima do teto, toda em USDC, e você deixa de ganhar com a alta. Faixa mais estreita rende mais por dia, mas a mesma queda dá mais perda.</p></div>`;
+}
+
 // ---------- plano de abertura ----------
 function planejar() {
   const fee = +document.querySelector('input[name=pool]:checked').value;
-  const faixa = FAIXAS.find(f => f.id === (document.querySelector('input[name=faixa]:checked') || {}).value) || FAIXAS[1];
+  const faixa = faixaAtual();
   const pool = E.pools[fee];
   if (!pool || !E.saldo) return null;
-  const P = pool.preco, ln = Math.log(1.0001);
-  const tl = Math.floor(Math.log(P * (1 - faixa.r) / 1e12) / ln / pool.espaco) * pool.espaco;
-  const tu = Math.ceil(Math.log(P * (1 + faixa.r) / 1e12) / ln / pool.espaco) * pool.espaco;
+  const P = pool.preco, ln = Math.log(1.0001), [ba, bb] = beiradas(faixa, P);
+  if (!(ba < P && bb > P)) return null; // o preço precisa estar dentro da faixa para a posição abrir com as duas moedas
+  const tl = Math.floor(Math.log(ba / 1e12) / ln / pool.espaco) * pool.espaco;
+  const tu = Math.ceil(Math.log(bb / 1e12) / ln / pool.espaco) * pool.espaco;
   const sp = pool.sp, sa = 1.0001 ** (tl / 2), sb = 1.0001 ** (tu / 2);
   const a0h = (sb - sp) / (sp * sb) / 1e18, a1h = (sp - sa) / 1e6;
   const fracUsdc = a1h / (a0h * P + a1h);
@@ -596,7 +716,7 @@ function planejar() {
 function desenharPlano() {
   const el = $('plano');
   const pl = planejar();
-  desenharComparacao(pl);
+  desenharComparacao(pl); desenharGrafFaixa(); desenharIL();
   if (!pl) { el.innerHTML = ''; return; }
   if (pl.V < 5) { el.innerHTML = '<p class="aviso">Ponha pelo menos o equivalente a US$ 5 para a posição valer as taxas da rede.</p>'; return; }
   const passos = [];
@@ -941,6 +1061,7 @@ function ligar() {
   document.addEventListener('input', ev => { if (ev.target.id === 'qEth' || ev.target.id === 'qUsdc') { ev.target.dataset.mexido = '1'; desenharSaldos(); desenharPlano(); } });
   document.addEventListener('change', ev => { if (ev.target.name === 'pool' || ev.target.name === 'faixa') { desenharPlano(); desenharGrafico(); } });
   let espera; window.addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(() => { desenharGrafico(); desenharLinhasCot(); }, 150); });
+  ligarGrafFaixa();
   document.addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.id === 'btnAbrir') { acaoAbrir(); return; }

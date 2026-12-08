@@ -71,7 +71,8 @@ form.sol{display:grid; gap:8px; margin:6px 0 4px}
 .cotacoes{margin-bottom:32px}
 .cot-cab{display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px}
 .cot-cab h2{margin:0}
-.periodos{display:flex; gap:6px}
+.periodos{display:flex; gap:6px; flex-wrap:wrap}
+.botoes-cot{display:flex; gap:12px 20px; flex-wrap:wrap}
 .periodos button{min-height:36px; padding:6px 12px}
 .periodos button[aria-pressed="true"]{background:var(--sup2); border-color:var(--destaque); color:var(--tinta)}
 .cot-grade{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:16px; margin-bottom:8px}
@@ -82,6 +83,10 @@ form.sol{display:grid; gap:8px; margin:6px 0 4px}
 .cot svg{width:100%; height:72px; display:block}
 .cot svg polyline{fill:none; stroke-width:1.6; stroke-linejoin:round}
 .cot svg .sobe{stroke:var(--ok)} .cot svg .desce{stroke:var(--alerta)}
+.cot svg.com-velas{height:96px}
+.cot svg .vela line{stroke-width:1}
+.cot svg .vela.sobe rect{fill:var(--ok)} .cot svg .vela.desce rect{fill:var(--alerta)}
+.cot svg .vela.sobe line{stroke:var(--ok)} .cot svg .vela.desce line{stroke:var(--alerta)}
 .cot svg text{font:11px "IBM Plex Sans",system-ui,sans-serif; fill:var(--suave)}
 
 /* gráfico do ETH */
@@ -165,6 +170,9 @@ legend{font-weight:600; margin-bottom:8px; padding:0}
 .il td small{display:block; color:var(--suave); font-size:.75rem}
 .il td{white-space:nowrap} .il td:first-child{white-space:normal}
 .il tr.hoje td{color:var(--suave)}
+.rolar{overflow-x:auto; margin-top:0}
+.rolar td a{text-decoration:none; font-weight:500}
+.il tr.do-app td:first-child small{color:var(--destaque)}
 
 /* faixas: cada uma já traz os seus números */
 .faixas label{align-items:center}

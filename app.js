@@ -310,19 +310,22 @@ const MOEDAS = [
   { id: 'SOL', nome: 'Solana', par: 'SOL-USD' },
   { id: 'USD', nome: 'Dólar', par: null },
 ];
+const NOME_VELA = { 1: '1 dia', 7: '1 semana', 15: '15 dias', 30: '1 mês' };
 const isoDia = ms => new Date(ms).toISOString();
 async function velasCoinbase(par) { // até 1 ano de fechamentos diários, em duas leituras (a Coinbase dá 300 por vez)
   const agora = Date.now(), dia = 864e5, url = (a, b) => `https://api.exchange.coinbase.com/products/${par}/candles?granularity=86400&start=${isoDia(a)}&end=${isoDia(b)}`;
   const [v1, v2] = await Promise.all([fetch(url(agora - 280 * dia, agora)), fetch(url(agora - 370 * dia, agora - 280 * dia))].map(p => p.then(r => r.json())));
   const mapa = new Map();
-  for (const x of [].concat(Array.isArray(v2) ? v2 : [], Array.isArray(v1) ? v1 : [])) if (+x[5] > 0) mapa.set(x[0], +x[4]); // vela sem volume é enchimento da Coinbase, não preço
-  return [...mapa].sort((a, b) => a[0] - b[0]).map(([t, v]) => ({ t, v }));
+  for (const x of [].concat(Array.isArray(v2) ? v2 : [], Array.isArray(v1) ? v1 : [])) if (+x[5] > 0) mapa.set(x[0], { l: +x[1], h: +x[2], o: +x[3], v: +x[4] }); // vela sem volume é enchimento da Coinbase, não preço
+  return [...mapa].sort((a, b) => a[0] - b[0]).map(([t, x]) => ({ t, ...x }));
 }
 async function velasDolar() { // fechamento do dólar em reais dia a dia; o primeiro item da AwesomeAPI é o de agora
   const d = await (await fetch('https://economia.awesomeapi.com.br/json/daily/USD-BRL/365')).json();
   const porDia = new Map();
-  for (const x of d) { const t = +x.timestamp, k = new Date(t * 1000).toISOString().slice(0, 10); if (!porDia.has(k)) porDia.set(k, { t, v: +x.bid }); }
-  return [...porDia.values()].sort((a, b) => a.t - b.t);
+  for (const x of d) { const t = +x.timestamp, k = new Date(t * 1000).toISOString().slice(0, 10); if (!porDia.has(k)) porDia.set(k, { t, v: +x.bid, h: +x.high, l: +x.low }); }
+  const s = [...porDia.values()].sort((a, b) => a.t - b.t);
+  s.forEach((x, i) => { x.o = i ? s[i - 1].v : x.v; x.h = Math.max(x.h || x.v, x.o, x.v); x.l = Math.min(x.l || x.v, x.o, x.v); }); // a AwesomeAPI não dá a abertura: vale o fechamento da véspera
+  return s;
 }
 async function lerCotacoes() {
   if (E.cot && Date.now() - E.cot.quando < 600e3) return;
@@ -343,24 +346,98 @@ function desenharCotacoes() {
       <div class="graf-cab"><p class="rot">${m.nome}</p><span class="peq ${sobe ? 'ok' : 'alerta'}">${sobe ? '+' : '−'}${fmt(Math.abs(vari) * 100, 1)}%</span></div>
       <div class="preco">${preco}</div>
       <p class="preco-sub">${sub}</p>
-      <svg data-moeda="${m.id}" role="img" aria-label="${m.nome} nos últimos ${dias} dias: de ${m.id === 'USD' ? brl(s[0].v) : usd(s[0].v)} para ${preco}, mínima ${m.id === 'USD' ? brl(menor) : usd(menor)} e máxima ${m.id === 'USD' ? brl(maior) : usd(maior)}"></svg>
+      <svg data-moeda="${m.id}" class="${E.vela ? 'com-velas' : ''}" role="img" aria-label="${m.nome} nos últimos ${dias} dias${E.vela ? `, em velas de ${NOME_VELA[E.vela]}` : ''}: de ${m.id === 'USD' ? brl(s[0].v) : usd(s[0].v)} para ${preco}, mínima ${m.id === 'USD' ? brl(menor) : usd(menor)} e máxima ${m.id === 'USD' ? brl(maior) : usd(maior)}"></svg>
     </article>`;
   }).join('');
   desenharLinhasCot();
+}
+// junta os dias em velas de N dias, contando de hoje para trás (a última vela termina agora)
+function agruparVelas(s, n) {
+  const out = [];
+  for (let fim = s.length; fim > 0; fim -= n) {
+    const g = s.slice(Math.max(0, fim - n), fim);
+    out.unshift({ t: g[0].t, o: g[0].o, v: g[g.length - 1].v, h: Math.max(...g.map(x => x.h)), l: Math.min(...g.map(x => x.l)) });
+  }
+  return out;
 }
 function desenharLinhasCot() {
   if (!E.cot) return;
   const dias = E.periodo || 30, desde = Date.now() / 1000 - dias * 86400;
   for (const svg of document.querySelectorAll('.cot svg[data-moeda]')) {
-    const s = E.cot.serie[svg.dataset.moeda].filter(p => p.t >= desde), W = Math.max(svg.clientWidth || 240, 120), H = 72, base = 14;
+    const s = E.cot.serie[svg.dataset.moeda].filter(p => p.t >= desde), W = Math.max(svg.clientWidth || 240, 120), H = svg.clientHeight || 72, base = 14;
+    if (s.length < 2) continue;
+    const data = t => new Date(t * 1000).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    const rodape = `<text x="0" y="${H - 2}">${data(s[0].t)}</text><text x="${W}" y="${H - 2}" text-anchor="end">hoje</text>`;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    if (E.vela) { // velas: corpo da abertura ao fechamento, pavio da mínima à máxima
+      const v = agruparVelas(s, E.vela), passo = W / v.length, larg = Math.max(1, Math.min(passo * 0.7, 14));
+      let lo = Math.min(...v.map(x => x.l)), hi = Math.max(...v.map(x => x.h)); const mg = (hi - lo) * 0.06 || hi * 0.01; lo -= mg; hi += mg;
+      const y = p => 2 + (hi - p) / (hi - lo) * (H - base - 4);
+      svg.innerHTML = v.map((c, i) => {
+        const cx = passo * (i + 0.5), cl = c.v >= c.o ? 'sobe' : 'desce', topo = y(Math.max(c.o, c.v)), alt = Math.max(1, y(Math.min(c.o, c.v)) - topo);
+        return `<g class="vela ${cl}"><line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${y(c.h).toFixed(1)}" y2="${y(c.l).toFixed(1)}"/><rect x="${(cx - larg / 2).toFixed(1)}" y="${topo.toFixed(1)}" width="${larg.toFixed(1)}" height="${alt.toFixed(1)}"/></g>`;
+      }).join('') + rodape;
+      continue;
+    }
     const vs = s.map(p => p.v); let lo = Math.min(...vs), hi = Math.max(...vs); const mg = (hi - lo) * 0.08 || hi * 0.01; lo -= mg; hi += mg;
     const x = i => i * W / (s.length - 1), y = v => 2 + (hi - v) / (hi - lo) * (H - base - 4);
-    const data = t => new Date(t * 1000).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    svg.innerHTML = `<polyline class="${vs[vs.length - 1] >= vs[0] ? 'sobe' : 'desce'}" points="${vs.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}"/>
-      <text x="0" y="${H - 2}">${data(s[0].t)}</text><text x="${W}" y="${H - 2}" text-anchor="end">hoje</text>`;
+    svg.innerHTML = `<polyline class="${vs[vs.length - 1] >= vs[0] ? 'sobe' : 'desce'}" points="${vs.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}"/>` + rodape;
   }
 }
+
+// ---------- pools para comparar, em várias redes (só leitura, pela GeckoTerminal) ----------
+// Só entram pools em que as DUAS moedas estão nesta lista. Endereços conferidos na GeckoTerminal em 08/12/2026
+// (nome, símbolo e volume): moeda com nome copiado, como os golpes que imitam o USDT, fica de fora.
+const REDES_POOLS = {
+  base: { nome: 'Base', busca: ['0x4200000000000000000000000000000000000006', '0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf'],
+    ok: { '0x4200000000000000000000000000000000000006': 'ETH', '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913': 'USDC', '0xfde4c96c8593536e31f229ea8f37b2ada2699bb2': 'USDT', '0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf': 'BTC' } },
+  eth: { nome: 'Ethereum', busca: ['0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2', '0x2260fac5e5542a773aa44fbcfedf7c193bc2c599'],
+    ok: { '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2': 'ETH', '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48': 'USDC', '0xdac17f958d2ee523a2206206994597c13d831ec7': 'USDT', '0x2260fac5e5542a773aa44fbcfedf7c193bc2c599': 'BTC', '0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf': 'BTC' } },
+  arbitrum: { nome: 'Arbitrum', busca: ['0x82af49447d8a07e3bd95bd0d56f35241523fbab1', '0x2f2a2543b76a4166549f7aab2e75bef0aefc5b0f'],
+    ok: { '0x82af49447d8a07e3bd95bd0d56f35241523fbab1': 'ETH', '0xaf88d065e77c8cc2239327c5edb3a432268e5831': 'USDC', '0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9': 'USDT', '0x2f2a2543b76a4166549f7aab2e75bef0aefc5b0f': 'BTC', '0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf': 'BTC' } },
+  solana: { nome: 'Solana', busca: ['So11111111111111111111111111111111111111112', 'cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij'],
+    ok: { So11111111111111111111111111111111111111112: 'SOL', EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'USDC', Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: 'USDT', cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij: 'BTC', '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh': 'BTC' } },
+  bsc: { nome: 'BNB Chain', busca: ['0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', '0x2170ed0880ac9a755fd29b2688956bd959f933f8', '0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c'],
+    ok: { '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': 'BNB', '0x55d398326f99059ff775485246999027b3197955': 'USDT', '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d': 'USDC', '0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c': 'BTC', '0x2170ed0880ac9a755fd29b2688956bd959f933f8': 'ETH' } },
+};
+const NOMES_DEX = [[/^uniswap[-_]?v4/, 'Uniswap v4'], [/^uniswap[-_]?v3|^uniswap_v3/, 'Uniswap v3'], [/^uniswap/, 'Uniswap'], [/^aero/, 'Aerodrome'], [/^pancakeswap/, 'PancakeSwap'],
+  [/^raydium/, 'Raydium'], [/^orca/, 'Orca'], [/^meteora/, 'Meteora'], [/^curve/, 'Curve'], [/^fluid/, 'Fluid'], [/^balancer/, 'Balancer'], [/^sushi/, 'SushiSwap']];
+const nomeDex = id => { for (const [r, n] of NOMES_DEX) if (r.test(id)) return n; return id.replace(/[-_]/g, ' '); };
+async function lerPoolsRede(rede) {
+  E.poolsRede = E.poolsRede || {};
+  const ja = E.poolsRede[rede]; if (ja && Date.now() - ja.quando < 600e3) return ja;
+  const R = REDES_POOLS[rede], ok = k => R.ok[rede === 'solana' ? k : k.toLowerCase()];
+  const listas = await Promise.all(R.busca.map(t => fetch(`https://api.geckoterminal.com/api/v2/networks/${rede}/tokens/${t}/pools?page=1`, { headers: { accept: 'application/json' } })
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })));
+  const vistos = new Map();
+  for (const j of listas) for (const p of (j && j.data) || []) {
+    const a = p.attributes, rel = p.relationships, t0 = rel.base_token.data.id.split('_').slice(1).join('_'), t1 = rel.quote_token.data.id.split('_').slice(1).join('_');
+    const s0 = ok(t0), s1 = ok(t1), tvl = +a.reserve_in_usd || 0, vol = +((a.volume_usd || {}).h24) || 0;
+    if (!s0 || !s1 || s0 === s1 || tvl < 250e3 || vistos.has(a.address)) continue; // par das moedas da lista, com pelo menos US$ 250 mil dentro
+    const taxa = (/([\d.]+)%\s*$/.exec(a.name) || [])[1];
+    vistos.set(a.address, { end: a.address, par: `${s0} / ${s1}`, dex: nomeDex(rel.dex.data.id), taxa: taxa ? +taxa / 100 : null, tvl, vol });
+  }
+  const pools = [...vistos.values()].sort((a, b) => b.vol - a.vol).slice(0, 12);
+  return (E.poolsRede[rede] = { quando: Date.now(), pools });
+}
+async function verPools() {
+  const el = $('listaPools'); if (!el) return;
+  const rede = E.redePools || 'base';
+  if (!(E.poolsRede && E.poolsRede[rede])) el.innerHTML = '<p class="suave">Lendo as pools…</p>';
+  let r; try { r = await lerPoolsRede(rede); } catch (e) { if ((E.redePools || 'base') === rede) el.innerHTML = '<p class="alerta peq">Não consegui ler as pools agora (a GeckoTerminal limita as leituras por minuto). Tente de novo daqui a pouco.</p>'; return; }
+  if ((E.redePools || 'base') !== rede) return; // trocou de rede enquanto lia
+  const doApp = new Set(Object.values(E.pools).map(p => p.end.toLowerCase()));
+  const linhas = r.pools.map(p => {
+    const ano = p.taxa != null && p.tvl > 0 ? p.vol * p.taxa * 365 / p.tvl : null, app = rede === 'base' && doApp.has(p.end.toLowerCase());
+    return `<tr${app ? ' class="do-app"' : ''}><td><a href="https://www.geckoterminal.com/${rede}/pools/${encodeURIComponent(p.end)}" target="_blank" rel="noopener noreferrer">${esc(p.par)}</a><small>${esc(p.dex)}${app ? ', a que este app usa' : ''}</small></td>
+      <td>${p.taxa != null ? fmt(p.taxa * 100, p.taxa < 0.001 ? 3 : 2) + '%' : '<span class="suave">?</span>'}</td>
+      <td>${mi(p.tvl)}</td><td>${mi(p.vol)}</td>
+      <td>${ano != null ? fmt(ano * 100, 0) + '%' : '<span class="suave">?</span>'}</td></tr>`;
+  }).join('');
+  el.innerHTML = r.pools.length ? `<div class="il rolar"><table><thead><tr><th>Par e onde</th><th>Taxa</th><th>Dinheiro na pool, US$</th><th>Negociado em 24 h, US$</th><th>Rende por ano</th></tr></thead><tbody>${linhas}</tbody></table></div>`
+    : '<p class="suave">Nenhuma pool dessas moedas com mais de US$ 250 mil nesta rede agora.</p>';
+}
+const mi = x => x >= 1e9 ? fmt(x / 1e9, 1) + ' bi' : x >= 1e6 ? fmt(x / 1e6, 1) + ' mi' : fmt(x / 1e3, 0) + ' mil';
 
 // ---------- desenho ----------
 function desenharMercado() {
@@ -1010,6 +1087,7 @@ async function atualizar() {
   try {
     lerCotacoes().then(desenharCotacoes).catch(() => {}); // à parte: não atrasa nem derruba a leitura da rede
     await lerCoinbase(); await lerPools(); desenharMercado(); if (!E.fluxoAtivo) desenharFaixas();
+    verPools(); // à parte, depois das pools do app (para marcar quais são elas)
     await lerRendimento().catch(() => {}); // sem histórico na rede, o plano sai sem a estimativa
     await lerVelas().catch(() => {}); // sem a Coinbase, a comparação sai sem os dias dentro da faixa
     desenharMercado();
@@ -1065,6 +1143,8 @@ function ligar() {
   document.addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.id === 'btnAbrir') { acaoAbrir(); return; }
+    if (b.dataset.vela) { E.vela = +b.dataset.vela; document.querySelectorAll('[data-vela]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); desenharCotacoes(); return; }
+    if (b.dataset.rede) { E.redePools = b.dataset.rede; document.querySelectorAll('[data-rede]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); verPools(); return; }
     if (b.dataset.periodo) { E.periodo = +b.dataset.periodo; document.querySelectorAll('[data-periodo]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); desenharCotacoes(); return; }
     if (b.dataset.max) { const L = livres(); if (!L) return; const c = b.dataset.max === 'eth' ? $('qEth') : $('qUsdc');
       c.value = b.dataset.max === 'eth' ? fmtQ(L.ethUsavel).replace(/\s/g, '') : fmt(L.usdc, 2); c.dataset.mexido = '1'; desenharSaldos(); desenharPlano(); return; }

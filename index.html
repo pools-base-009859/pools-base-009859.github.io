@@ -10,8 +10,8 @@
 <meta name="color-scheme" content="dark">
 <title>Pools na Base</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="estilo.css?v=15">
-<script src="app.js?v=15" defer></script>
+<link rel="stylesheet" href="estilo.css?v=16">
+<script src="app.js?v=16" defer></script>
 </head>
 <body>
 <header class="topo">
@@ -33,14 +33,37 @@
  <section class="cotacoes" aria-labelledby="tCot">
   <div class="cot-cab">
     <h2 id="tCot">Cotações</h2>
+    <div class="botoes-cot">
+    <div class="periodos" role="group" aria-label="Desenho dos gráficos">
+      <button type="button" data-vela="0" aria-pressed="true">Linha</button>
+      <button type="button" data-vela="1" aria-pressed="false">Velas de 1 dia</button>
+      <button type="button" data-vela="7" aria-pressed="false">1 semana</button>
+      <button type="button" data-vela="15" aria-pressed="false">15 dias</button>
+      <button type="button" data-vela="30" aria-pressed="false">1 mês</button>
+    </div>
     <div class="periodos" role="group" aria-label="Período dos gráficos">
       <button type="button" data-periodo="30" aria-pressed="true">30 dias</button>
       <button type="button" data-periodo="90" aria-pressed="false">90 dias</button>
       <button type="button" data-periodo="365" aria-pressed="false">1 ano</button>
     </div>
+    </div>
   </div>
   <div class="cot-grade" id="cotacoes"><p class="suave">Lendo as cotações…</p></div>
-  <p class="suave peq">Bitcoin, Ethereum e Solana em dólar pela Coinbase, com o valor em reais embaixo. Dólar em reais pela AwesomeAPI. Fechamento de cada dia; o último ponto é agora.</p>
+  <p class="suave peq">Bitcoin, Ethereum e Solana em dólar pela Coinbase, com o valor em reais embaixo. Dólar em reais pela AwesomeAPI. Na linha, o fechamento de cada dia. Nas velas, cada barra junta o período escolhido: o corpo vai da abertura ao fechamento (verde se subiu, vermelho se caiu) e o fio, da mínima à máxima. A última vela termina agora.</p>
+ </section>
+ <section class="cotacoes" aria-labelledby="tOutras">
+  <div class="cot-cab">
+    <h2 id="tOutras">Pools para comparar</h2>
+    <div class="periodos" role="group" aria-label="Rede">
+      <button type="button" data-rede="base" aria-pressed="true">Base</button>
+      <button type="button" data-rede="eth" aria-pressed="false">Ethereum</button>
+      <button type="button" data-rede="arbitrum" aria-pressed="false">Arbitrum</button>
+      <button type="button" data-rede="solana" aria-pressed="false">Solana</button>
+      <button type="button" data-rede="bsc" aria-pressed="false">BNB Chain</button>
+    </div>
+  </div>
+  <div class="cx" id="listaPools"><p class="suave">Lendo as pools…</p></div>
+  <p class="suave peq">As pools mais negociadas de ETH, BTC, SOL e BNB com dólar digital (USDC, USDT) ou entre si, com pelo menos US$ 250 mil dentro, pela GeckoTerminal. "Rende por ano" é a conta das taxas das últimas 24 horas sobre todo o dinheiro da pool; numa faixa estreita a sua parte rende mais, e um dia agitado infla o número. Com "?" a GeckoTerminal não informa a taxa. Clique no par para ver a pool. Abrir posição pelo app, por enquanto, só na Base.</p>
  </section>
  <div class="duas">
   <section aria-labelledby="tPos">
@@ -104,7 +127,7 @@
   </section>
 
   <footer>
-    Endereços: <a href="https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments" rel="noopener noreferrer" target="_blank">Uniswap na Base</a> e <a href="https://developers.circle.com/stablecoins/usdc-contract-addresses" rel="noopener noreferrer" target="_blank">USDC da Circle</a>. Preços: a própria pool e a Coinbase. <span class="versao">Versão 15, de 07/12/2026.</span>
+    Endereços: <a href="https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments" rel="noopener noreferrer" target="_blank">Uniswap na Base</a> e <a href="https://developers.circle.com/stablecoins/usdc-contract-addresses" rel="noopener noreferrer" target="_blank">USDC da Circle</a>. Preços: a própria pool e a Coinbase. <span class="versao">Versão 16, de 08/12/2026.</span>
   </footer>
 </main>
 </body>

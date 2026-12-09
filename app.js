@@ -123,7 +123,9 @@ async function lote(chamadas) { // [[para, dados], ...] -> resultados
 const chamar = (para, dados, de, valor) => rpc('eth_call', [{ to: para, data: dados, ...(de ? { from: de } : {}), ...(valor ? { value: '0x' + valor.toString(16) } : {}) }, 'latest']);
 
 // ---------- estado ----------
-const E = { conta: null, soLeitura: false, eth: null, usdBrl: null, pools: {}, saldo: null, posicoes: [], antes: {}, tokens: {} };
+// explicação fechada atrás de um botão; lembra se estava aberta quando a tela é redesenhada
+const expl = (id, titulo, html) => `<details class="extra" data-exp="${id}"${E.exp[id] ? ' open' : ''}><summary>${titulo}</summary>${html}</details>`;
+const E = { exp: {}, aba: 'posicoes', teste: {}, testeDias: 30, conta: null, soLeitura: false, eth: null, usdBrl: null, pools: {}, saldo: null, posicoes: [], antes: {}, tokens: {} };
 E.tokens[lc(C.WETH)] = { sim: 'ETH', d: 18 };
 E.tokens[lc(C.USDC)] = { sim: 'USDC', d: 6 };
 
@@ -451,7 +453,7 @@ function desenharMercado() {
     <div class="preco">${usd(E.eth)}</div>
     <p class="preco-sub">${brl(E.eth * E.usdBrl)}. Na pool de 0,05%: ${usd(p5 && p5.preco)}, <span class="${ok ? 'ok' : 'alerta'}">${ok ? 'confere com a Coinbase' : 'longe da Coinbase: ações bloqueadas'}</span>.</p>
     <svg class="grafico" id="grafico" role="img" aria-label="Preço do ETH nos últimos dias, com a faixa escolhida"></svg>
-    <p class="legenda" id="legendaGraf"></p>`;
+    ${expl('graf', 'O que é a faixa pintada', '<p class="suave peq" id="legendaGraf"></p>')}`;
   desenharGrafico();
 }
 // a linha do ETH dia a dia, com a faixa marcada embaixo pintada por cima: dá para ver em quais dias o preço ficou dentro
@@ -551,7 +553,7 @@ function fraseFechadas() {
 function desenharPosicoes() {
   const el = $('posicoes');
   if (!E.conta) { el.innerHTML = '<p class="suave">Conecte a carteira para ver as suas posições na Uniswap.</p>'; return; }
-  if (!E.posicoes.length) { el.innerHTML = `<p class="frase">Nenhuma aberta agora.${fraseFechadas() || ' Para abrir uma, use "Abrir uma posição".'}</p>` + desenharFechadas(); return; }
+  if (!E.posicoes.length) { el.innerHTML = `<p class="frase">Nenhuma aberta agora.${fraseFechadas()}</p><div class="acoes"><button type="button" class="principal" data-aba="abrir">Abrir uma posição</button></div>` + desenharFechadas(); return; }
   el.innerHTML = E.posicoes.map(x => {
     const s0 = x.i0.sim, s1 = x.i1.sim;
     const v = valorUsd(s0, x.a0) + valorUsd(s1, x.a1), vt = valorUsd(s0, x.taxa0) + valorUsd(s1, x.taxa1);
@@ -564,15 +566,20 @@ function desenharPosicoes() {
       <li><b>Esperar o preço voltar.</b> Não custa nada, mas não rende e fica tudo numa moeda só. Faz sentido se você acha que o preço volta para a faixa.</li>
       <li><b>Remanejar.</b> Tira tudo e abre uma faixa nova em volta do preço de hoje. Volta a render, mas a perda de ter virado uma moeda só fica realizada, e há o custo de uma troca (0,05%).</li>
       <li><b>Tirar tudo.</b> As moedas voltam para a carteira como estão agora. Para de render e para de correr o risco da pool.</li></ul>`;
-    const leitura = E.soLeitura ? 'disabled' : '';
+    const leitura = E.soLeitura ? 'disabled' : '', R = x.res && Number.isFinite(x.res.posto) ? x.res : null;
     return `<article class="posicao" data-id="${x.id}">
       <div class="cab"><h3>${esc(s0)} com ${esc(s1)}, taxa ${fmt(x.fee / 10000, 2)}%</h3><span class="suave peq">posição nº ${x.id}${x.exemplo ? ', exemplo de outra carteira' : ''}</span></div>
       <p>${estado}</p>
       ${x.L > 0n ? regua(x) : ''}
       <div class="linha"><span>Valor agora</span><b>${usd(v)} <span class="suave">(${brl(v * E.usdBrl)})</span></b></div>
-      <div class="linha"><span>Na posição</span><b>${fmtQ(x.a0)} ${esc(s0)} e ${fmtQ(x.a1)} ${esc(s1)}</b></div>
-      <div class="linha"><span>Taxas para coletar</span><b>${fmtQ(x.taxa0)} ${esc(s0)} e ${fmtQ(x.taxa1)} ${esc(s1)} <span class="suave">(${usd(vt)})</span></b></div>
-      ${balanco(x.res)}
+      ${R ? `<div class="linha"><span>Taxas ganhas</span><b>${usd(R.taxas)} <span class="suave">(${usd(R.porDia)} por dia)</span></b></div>
+      <div class="linha"><span>Resultado</span><b class="${R.resultado >= 0 ? 'ok' : 'alerta'}">${sinal(R.resultado)} (${(R.roi >= 0 ? '+' : '−') + fmt(Math.abs(R.roi) * 100, 1)}%)</b></div>
+      <div class="linha"><span>Contra só guardar as moedas</span><b class="${R.total - R.guardado >= 0 ? 'ok' : 'alerta'}">${sinal(R.total - R.guardado)}</b></div>`
+        : `<div class="linha"><span>Taxas para coletar</span><b>${usd(vt)}</b></div>`}
+      ${expl('pos' + x.id, 'Ver a conta inteira', `
+        <div class="linha"><span>Na posição</span><b>${fmtQ(x.a0)} ${esc(s0)} e ${fmtQ(x.a1)} ${esc(s1)}</b></div>
+        <div class="linha"><span>Taxas para coletar</span><b>${fmtQ(x.taxa0)} ${esc(s0)} e ${fmtQ(x.taxa1)} ${esc(s1)} <span class="suave">(${usd(vt)})</span></b></div>
+        ${balanco(x.res)}`)}
       ${opcoes}
       <div class="acoes">
         <button data-acao="coletar" ${leitura || !(vt > 0.01) ? 'disabled' : ''}>Coletar taxas</button>
@@ -610,7 +617,8 @@ function desenharSaldos() { // o campo do aporte, os atalhos e o quadro com os d
       <div class="lado"><p class="rot">Lado ETH</p><b>${usd(ladoE)}</b><span class="suave peq">${fmtQ(ladoE / E.eth)} ETH, ${fmt((1 - d.frac) * 100, 0)}% da posição${F ? `<br>Você tem livre: ${usd(F.eth)}` : ''}</span></div>
       <div class="lado"><p class="rot">Lado USDC</p><b>${usd(ladoU)}</b><span class="suave peq">${fmt(ladoU, 2)} USDC, ${fmt(d.frac * 100, 0)}% da posição${F ? `<br>Você tem livre: ${usd(F.usdc)}` : ''}</span></div>
     </div>
-    ${troca ? `<p class="suave peq">${troca} A divisão depende de onde o preço está dentro da faixa: perto do piso, a posição pede mais ETH; perto do teto, mais USDC.</p>` : `<p class="suave peq">A divisão depende de onde o preço está dentro da faixa: perto do piso, a posição pede mais ETH; perto do teto, mais USDC.</p>`}`;
+    ${troca ? `<p class="suave peq">${troca}</p>` : ''}
+    ${expl('divisao', 'Por que essa divisão', '<p class="suave peq">A divisão depende de onde o preço está dentro da faixa: perto do piso, a posição pede mais ETH; perto do teto, mais USDC. O app usa primeiro o que você já tem de cada lado e só troca a diferença.</p>')}`;
 }
 
 // cada faixa já traz os seus números: rende por dia, dias dentro e perda na beirada
@@ -650,17 +658,16 @@ function compararFaixa(fee, f, V) {
     perda, dentro, nDias: E.velas ? E.velas.dias.length : 0, fracUsdc: L * u1 / V };
 }
 function desenharComparacao(pl) {
-  const el = $('comparar'); if (!el) return;
   const fee = +document.querySelector('input[name=pool]:checked').value;
-  if (!E.pools[fee] || !E.rend) { el.innerHTML = ''; $('comoLer').innerHTML = ''; desenharFaixas(100); return; }
+  if (!E.pools[fee] || !E.rend) { $('comoLer').innerHTML = ''; desenharFaixas(100); return; }
   const meu = pl && pl.V >= 5, V = meu ? pl.V : 100;
   desenharFaixas(V);
   const c7 = compararFaixa(fee, FAIXAS[1], V);
   const mes = Number.isFinite(c7.porDia30) && c7.porDia > 0 ? c7.porDia30 / c7.porDia - 1 : NaN;
   const trocaTxt = meu && pl.troca && pl.troca.de === 'ETH' && pl.eth > 0
     ? `<li>Para a faixa marcada, o app troca cerca de <b>${fmt(pl.troca.q / pl.eth * 100, 0)}% do seu ETH por USDC</b> antes de abrir, porque a posição precisa das duas moedas. Na prática, você fica com menos ETH: se ele subir, você ganha menos do que ganharia só guardando.</li>` : '';
-  el.innerHTML = `<p class="peq suave">Contas ${meu ? `para os ${usd(V)} dos campos abaixo` : 'para cada US$ 100 colocados'}, na pool de ${fee === 500 ? '0,05%' : '0,3%'}. Números do passado, não promessa.</p>`;
-  $('comoLer').innerHTML = `<details class="extra"><summary>Como ler esses números</summary>
+  $('comoLer').innerHTML = expl('comoLer', 'Como ler esses números', `
+    <p class="peq suave">Contas ${meu ? `para os ${usd(V)} do aporte` : 'para cada US$ 100 colocados'}, na pool de ${fee === 500 ? '0,05%' : '0,3%'}. Números do passado, não promessa.</p>
     <ul class="peq leitura">
       <li><b>Faixa</b> são os preços do ETH entre os quais a posição trabalha. Faixa estreita concentra o dinheiro: rende mais por dia, mas o preço sai dela mais fácil, e fora dela não rende nada.</li>
       <li><b>Rende por dia</b> é o que a pool pagou nos últimos 7 dias, só enquanto o preço ficasse dentro.</li>
@@ -669,7 +676,7 @@ function desenharComparacao(pl) {
       ${E.velas ? `<li>O preço do ETH mexeu, em média, <b>${fmt(E.velas.mexeDia * 100, 1)}% por dia</b> nos últimos 90 dias. Na faixa média, isso dá cerca de <b>${usd(E.velas.mexeDia * V * (1 - c7.fracUsdc))} para cima ou para baixo num dia</b> só pelo preço, contra ${usd(c7.porDia)} de taxas.</li>` : ''}
       ${Number.isFinite(mes) ? `<li>Os últimos 7 dias pagaram ${mes < 0 ? 'mais' : 'menos'} que o normal: na média dos últimos ${fmt(E.rend.dias30, 0)} dias, as taxas foram <b>${fmt(Math.abs(mes) * 100, 0)}% ${mes < 0 ? 'menores' : 'maiores'}</b> do que as mostradas aqui.</li>` : ''}
       ${trocaTxt}
-    </ul><p class="suave peq">A escolha da faixa e de quanto colocar é sua.</p></details>`;
+    </ul><p class="suave peq">A escolha da faixa e de quanto colocar é sua.</p>`);
 }
 
 // ---------- escolher a faixa no gráfico ----------
@@ -714,7 +721,7 @@ function desenharGrafFaixa() {
   // onde o preço está dentro da faixa
   const caminho = (P - pa) / (pb - pa);
   $('ondeEsta').innerHTML = regua({ pa, pb, p: P, dentro: true }) +
-    `<p class="onde">O ETH está em <b>${usd(P)}</b>, a ${fmt(caminho * 100, 0)}% do caminho entre o piso e o teto: se <b>cair ${fmt((1 - pa / P) * 100, 1)}%</b> ou <b>subir ${fmt((pb / P - 1) * 100, 1)}%</b>, sai da faixa e para de render.${caminho < 0.25 ? ' Está perto do piso.' : caminho > 0.75 ? ' Está perto do teto.' : ''}</p>`;
+    `<p class="onde">Sai da faixa se <b>cair ${fmt((1 - pa / P) * 100, 1)}%</b> ou <b>subir ${fmt((pb / P - 1) * 100, 1)}%</b>.${caminho < 0.25 ? ' Está perto do piso.' : caminho > 0.75 ? ' Está perto do teto.' : ''}</p>`;
   posicionar($('ondeEsta'));
 }
 function yParaPreco(ev) {
@@ -771,10 +778,140 @@ function desenharIL() {
       <td>${fmt(pos, 2)}</td><td>${fmt(guardado, 2)}</td>
       <td>${hoje ? '—' : `<span class="${perda > 0.005 ? 'alerta' : ''}">−${fmt(Math.max(perda, 0), 2)}</span><small>${fmt(perda / guardado * 100, 1)}%${Number.isFinite(dias) ? `, ${fmt(dias, dias < 10 ? 1 : 0)} dias de taxa` : ''}</small>`}</td></tr>`;
   }).join('');
-  el.innerHTML = `<div class="il"><h3>Risco de perda impermanente</h3>
-    <p class="peq suave">Para ${pl && pl.V >= 5 ? `os ${usd(V)} dos campos abaixo` : 'cada US$ 100 colocados'} nesta faixa. É quanto a posição fica atrás de você só ter guardado as moedas, se o ETH for a cada preço. Some se o preço voltar para o de hoje; vira perda de verdade se você tirar a posição com o preço longe. "Dias de taxa" é quantos dias rendendo dentro da faixa, pela média dos últimos 7 dias, pagam essa perda.</p>
+  el.innerHTML = expl('il', 'Perda impermanente em cada preço', `<div class="il">
+    <p class="peq suave">Para ${pl && pl.V >= 5 ? `os ${usd(V)} do aporte` : 'cada US$ 100 colocados'} nesta faixa. É quanto a posição fica atrás de você só ter guardado as moedas, se o ETH for a cada preço. Some se o preço voltar para o de hoje; vira perda de verdade se você tirar a posição com o preço longe. "Dias de taxa" é quantos dias rendendo dentro da faixa, pela média dos últimos 7 dias, pagam essa perda.</p>
     <table><thead><tr><th>Se o ETH for a (US$)</th><th>A posição vale (US$)</th><th>Guardado valeria (US$)</th><th>Perda (US$)</th></tr></thead><tbody>${linhas}</tbody></table>
-    <p class="peq suave">Fora da faixa a posição fica parada numa moeda só: abaixo do piso, toda em ETH, e a perda continua crescendo enquanto cai; acima do teto, toda em USDC, e você deixa de ganhar com a alta. Faixa mais estreita rende mais por dia, mas a mesma queda dá mais perda.</p></div>`;
+    <p class="peq suave">Fora da faixa a posição fica parada numa moeda só: abaixo do piso, toda em ETH, e a perda continua crescendo enquanto cai; acima do teto, toda em USDC, e você deixa de ganhar com a alta. Faixa mais estreita rende mais por dia, mas a mesma queda dá mais perda.</p></div>`);
+}
+
+// ---------- o que esperar: rendimento da faixa, custo de entrar e de remanejar ----------
+const CUSTO_REDE = 0.02; // uma abertura custou cerca de US$ 0,006 de rede na Base (medido em 02/12/2026); US$ 0,02 cobre com folga
+const valorDoAporte = pl => pl && pl.V >= 5 ? pl.V : (lerNum($('qAporte').value) >= 5 ? lerNum($('qAporte').value) : 100);
+function desenharEsperar(pl) {
+  const el = $('esperar'); if (!el) return;
+  const fee = +document.querySelector('input[name=pool]:checked').value;
+  if (!E.pools[fee] || !E.rend || !divisao()) { el.innerHTML = ''; return; }
+  const V = valorDoAporte(pl), c = compararFaixa(fee, faixaAtual(), V), taxaTroca = fee / 1e6 + 0.0005;
+  // abrir: a troca (se houver) paga a taxa da pool e cerca de 0,05% de diferença de preço, mais a rede
+  const trocado = pl ? (pl.troca ? (pl.troca.de === 'USDC' ? pl.troca.q : pl.troca.q * pl.P) : 0) : V * Math.max(c.fracUsdc, 1 - c.fracUsdc);
+  const abrir = trocado * taxaTroca + CUSTO_REDE;
+  // sair pela beirada e abrir de novo em volta do preço novo: a perda contra guardar vira definitiva e metade é trocada outra vez
+  const remanejar = c.perda + V * 0.5 * taxaTroca + CUSTO_REDE, dias = c.porDia > 0 ? remanejar / c.porDia : NaN;
+  const mes = Number.isFinite(c.porDia30) ? ` <span class="suave">(${usd(c.porDia30)} na média de ${fmt(E.rend.dias30, 0)} dias)</span>` : '';
+  el.innerHTML = `<div class="nota-bloco"><h3>O que esperar com ${usd(V)}</h3>
+    <div class="linha"><span>Rende por dia, enquanto dentro</span><b>${usd(c.porDia)}${mes}</b></div>
+    <div class="linha"><span>Custo de abrir</span><b>${pl ? '' : 'até '}${usd(abrir)}</b></div>
+    <div class="linha"><span>Sair pela beirada e remanejar</span><b><span class="alerta">−${usd(remanejar)}</span> <span class="suave">(${Number.isFinite(dias) ? fmt(dias, dias < 10 ? 1 : 0) + ' dias de taxa' : '—'})</span></b></div>
+    ${expl('esperar', 'Explicar esses números', `<ul class="peq leitura suave">
+      <li><b>Rende por dia</b>: o que a pool pagou, nos últimos 7 dias, para cada unidade de dinheiro que estava trabalhando no preço do momento, vezes o tamanho da sua posição nessa faixa. Vale só enquanto o preço ficar dentro; fora, é zero. Equivale a ${fmt(c.porDia * 365 / V * 100, 0)}% ao ano se o preço nunca saísse, o que não acontece.</li>
+      <li><b>Custo de abrir</b>: a troca para chegar na divisão da faixa paga a taxa da pool (${fmt(fee / 1e4, 2)}%) e cerca de 0,05% de diferença de preço, mais uns centavos de rede.${pl ? '' : ' Sem a carteira conectada, a conta supõe o pior caso: tudo numa moeda só.'}</li>
+      <li><b>Sair pela beirada e remanejar</b>: se o preço bater no piso ou no teto e você abrir uma faixa nova em volta dele, a diferença para quem só guardou as moedas (${usd(c.perda)}) deixa de ser passageira, e metade da posição é trocada de novo. "Dias de taxa" é quanto tempo rendendo dentro da faixa paga isso. Se a faixa costuma durar menos que esses dias, remanejar sempre dá prejuízo.</li>
+    </ul>`)}</div>`;
+}
+
+// ---------- teste no passado: preço hora a hora e taxas da pool nos últimos 30 dias ----------
+const BLOCOS_6H = 108000, JANELAS = 120; // a Base faz um bloco a cada 0,2 s; contador de taxas lido de 6 em 6 horas, 30 dias
+async function loteEm(ch, tam) { // [[para, dados, bloco], ...], em partes grandes e duas de cada vez
+  const out = new Array(ch.length), inicios = [];
+  for (let i = 0; i < ch.length; i += tam) inicios.push(i);
+  const uma = async ini => {
+    const r = await postar(ch.slice(ini, ini + tam).map((c, j) => ({ jsonrpc: '2.0', id: j, method: 'eth_call', params: [{ to: c[0], data: c[1] }, c[2]] })));
+    if (!Array.isArray(r)) throw new Error('resposta inesperada da rede');
+    for (const x of r) { if (x.error) throw new Error(x.error.message); out[ini + x.id] = x.result; }
+  };
+  for (const ini of inicios) { // uma parte por vez; se o nó público pedir calma (limite por segundo), espera e repete
+    for (let vez = 0; ; vez++) {
+      try { await uma(ini); break; } catch (e) { if (vez >= 4) throw e; await new Promise(ok => setTimeout(ok, 1500 * (vez + 1))); }
+    }
+    await new Promise(ok => setTimeout(ok, 1100)); // o nó de reserva aceita 25 chamadas por segundo
+  }
+  return out;
+}
+async function lerTeste() {
+  const fee = +document.querySelector('input[name=pool]:checked').value, pool = E.pools[fee];
+  if (!pool) return;
+  const ja = E.teste[fee];
+  if (ja && (ja.lendo || Date.now() - ja.quando < 3600e3)) return;
+  try { const g = JSON.parse(sessionStorage.getItem('teste' + fee)); // já lido nesta aba há menos de uma hora
+    if (g && Date.now() - g.quando < 3600e3 && g.pts.length > 600) { E.teste[fee] = g; desenharTeste(); return; } } catch (e) { /* sem guardado */ }
+  E.teste[fee] = { lendo: true, quando: 0, pts: ja ? ja.pts : null };
+  desenharTeste();
+  try {
+    // preço de hora em hora pela Coinbase (três leituras de 10 dias)
+    const agora = Math.floor(Date.now() / 1000), velas = new Map();
+    for (let k = 0; k < 3; k++) {
+      const fim = agora - k * 864000, v = await (await fetch(`https://api.exchange.coinbase.com/products/ETH-USD/candles?granularity=3600&start=${isoDia((fim - 864000) * 1000)}&end=${isoDia(fim * 1000)}`)).json();
+      if (!Array.isArray(v)) throw new Error('sem preços');
+      for (const x of v) if (+x[5] > 0) velas.set(x[0], +x[4]);
+    }
+    const horas = [...velas].sort((a, b) => a[0] - b[0]);
+    // taxas: o contador da própria pool, de 6 em 6 horas
+    const topo = Number(BigInt(await rpc('eth_blockNumber', []))), ch = [];
+    const hora = async b => Number(BigInt((await rpc('eth_getBlockByNumber', ['0x' + b.toString(16), false])).timestamp));
+    const tFim = await hora(topo), tIni = await hora(topo - JANELAS * BLOCOS_6H);
+    for (let i = JANELAS; i >= 0; i--) { const b = '0x' + (topo - i * BLOCOS_6H).toString(16); ch.push([pool.end, '0xf3058399', b], [pool.end, '0x46141319', b]); }
+    const res = await loteEm(ch, 24), dif = (a, b) => { let x = b - a; if (x < 0n) x += 1n << 256n; return Number(x) / 2 ** 128; };
+    const g = k => [uint(palavras(res[k * 2])[0]), uint(palavras(res[k * 2 + 1])[0])], g0 = g(0);
+    const cont = Array.from({ length: JANELAS + 1 }, (_, k) => ({ t: tIni + (tFim - tIni) * k / JANELAS, a: dif(g0[0], g(k)[0]), b: dif(g0[1], g(k)[1]) }));
+    // um ponto por hora: preço da hora e o contador repartido por igual dentro de cada janela de 6 horas
+    const pts = []; let iv = 0, ic = 0;
+    for (let t = tIni; t <= tFim; t += 3600) {
+      while (iv + 1 < horas.length && horas[iv + 1][0] <= t) iv++;
+      while (ic + 2 < cont.length && cont[ic + 1].t <= t) ic++;
+      const c0 = cont[ic], c1 = cont[ic + 1], f = Math.min(1, Math.max(0, (t - c0.t) / (c1.t - c0.t)));
+      pts.push({ p: horas[iv][1], g0: c0.a + (c1.a - c0.a) * f, g1: c0.b + (c1.b - c0.b) * f });
+    }
+    const u = cont[cont.length - 1]; pts.push({ p: pool.preco, g0: u.a, g1: u.b }); // o último ponto é agora
+    E.teste[fee] = { quando: Date.now(), pts };
+    try { sessionStorage.setItem('teste' + fee, JSON.stringify(E.teste[fee])); } catch (e) { /* sem espaço, lê de novo na próxima */ }
+  } catch (e) { E.teste[fee] = { quando: Date.now() - 3300e3, erro: true, pts: null }; } // tenta de novo em 5 minutos
+  desenharTeste();
+}
+// a faixa marcada, com a mesma distância em porcentagem, aberta em volta do preço do primeiro ponto
+function simular(fee, f, V, pts, remaneja) {
+  const pool = E.pools[fee], ln = Math.log(1.0001), [ba, bb] = beiradas(f, pool.preco), lo = ba / pool.preco, hi = bb / pool.preco;
+  const abrir = (p, valor) => {
+    const tl = Math.floor(Math.log(p * lo / 1e12) / ln / pool.espaco) * pool.espaco, tu = Math.ceil(Math.log(p * hi / 1e12) / ln / pool.espaco) * pool.espaco;
+    const s = Math.sqrt(p / 1e12), sa = 1.0001 ** (tl / 2), sb = 1.0001 ** (tu / 2);
+    const e1 = (sb - s) / (s * sb) / 1e18, u1 = (s - sa) / 1e6, L = valor / (e1 * p + u1);
+    return { sa, sb, L, pa: 1.0001 ** tl * 1e12, pb: 1.0001 ** tu * 1e12, eth: L * e1, usdc: L * u1 };
+  };
+  const vale = (o, p) => { const s = Math.min(Math.max(Math.sqrt(p / 1e12), o.sa), o.sb); return o.L * (o.sb - s) / (s * o.sb) / 1e18 * p + o.L * (s - o.sa) / 1e6; };
+  let pos = abrir(pts[0].p, V), taxas = 0, dentro = 0, rem = 0;
+  const ini = pos;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1], ia = a.p > pos.pa && a.p < pos.pb, ib = b.p > pos.pa && b.p < pos.pb, fr = ia && ib ? 1 : ia || ib ? 0.5 : 0;
+    taxas += pos.L * ((b.g0 - a.g0) / 1e18 * (a.p + b.p) / 2 + (b.g1 - a.g1) / 1e6) * fr; dentro += fr;
+    if (remaneja && !ib && i + 2 < pts.length) { const v = vale(pos, b.p), c = v * 0.5 * (fee / 1e6 + 0.0005) + CUSTO_REDE; rem++; pos = abrir(b.p, v - c); }
+  }
+  const fim = pts[pts.length - 1].p, final = vale(pos, fim);
+  return { dentro: dentro / (pts.length - 1), taxas, total: final + taxas, guardado: ini.eth * fim + ini.usdc, rem, p0: pts[0].p, fim };
+}
+function desenharTeste() {
+  const el = $('teste'); if (!el) return;
+  const fee = +document.querySelector('input[name=pool]:checked').value, t = E.teste[fee];
+  if (!E.pools[fee] || !divisao()) { el.innerHTML = ''; return; }
+  const cab = `<div class="cot-cab"><h3>Se tivesse aberto esta faixa</h3><div class="periodos" role="group" aria-label="Há quanto tempo">
+    <button type="button" class="mini" data-teste="7" aria-pressed="${E.testeDias === 7}">há 7 dias</button><button type="button" class="mini" data-teste="30" aria-pressed="${E.testeDias === 30}">há 30 dias</button></div></div>`;
+  if (!t || !t.pts) { el.innerHTML = `<div class="nota-bloco teste">${cab}<p class="suave peq">${t && t.erro ? 'Não consegui ler o histórico da pool agora. Tento de novo em 5 minutos.' : 'Lendo o histórico da pool nos últimos 30 dias…'}</p></div>`; return; }
+  const V = valorDoAporte(planejar()), f = faixaAtual(), pts = t.pts.slice(-(E.testeDias * 24 + 1));
+  const a = simular(fee, f, V, pts, false), b = simular(fee, f, V, pts, true);
+  const pc = v => (v >= 0 ? '+' : '−') + fmt(Math.abs(v) * 100, 1) + '%';
+  const linha = (nome, r) => `<tr><td>${nome}</td><td>${fmt(r.dentro * 100, 0)}%</td><td>${fmt(r.taxas, 2)}</td>
+    <td>${fmt(r.total, 2)}<small class="${r.total >= V ? 'ok' : 'alerta'}">${pc(r.total / V - 1)}</small></td>
+    <td><span class="${r.total - r.guardado >= 0 ? 'ok' : 'alerta'}">${sinal(r.total - r.guardado).replace('US$ ', '')}</span></td></tr>`;
+  el.innerHTML = `<div class="nota-bloco teste">${cab}
+    <p class="peq">Com ${usd(V)}. O ETH foi de ${usd(a.p0)} a ${usd(a.fim)} (<span class="${a.fim >= a.p0 ? 'ok' : 'alerta'}">${pc(a.fim / a.p0 - 1)}</span>); só guardar as moedas daria ${usd(a.guardado)}.</p>
+    <div class="il rolar"><table><thead><tr><th>Em US$</th><th>Rendendo</th><th>Taxas</th><th>Final</th><th>Contra guardar</th></tr></thead><tbody>
+    ${linha('Sem mexer', a)}${linha(`Remanejando ao sair<small>${b.rem} ${b.rem === 1 ? 'vez' : 'vezes'}</small>`, b)}</tbody></table></div>
+    ${expl('teste', 'Como esse teste é feito', `<ul class="peq leitura suave">
+      <li>O app leu o preço do ETH de hora em hora (Coinbase) e o contador de taxas desta pool de 6 em 6 horas, repartido por igual entre as horas. A faixa é a marcada, com a mesma distância em porcentagem, posta em volta do preço de ${E.testeDias} dias atrás.</li>
+      <li><b>Rendendo</b>: parte do tempo em que o preço esteve dentro da faixa. A hora em que ele entrou ou saiu conta metade.</li>
+      <li><b>Taxas</b>: o que a pool pagou em cada hora dentro da faixa, para uma posição do seu tamanho. Ficam guardadas, sem voltar para a posição.</li>
+      <li><b>Remanejando ao sair</b>: a cada leitura em que o preço estava fora, tirava tudo e abria a mesma faixa em volta do preço novo, pagando a troca de metade (taxa da pool mais 0,05%) e US$ 0,02 de rede.</li>
+      <li><b>Final</b>: com quanto terminaria, somando as taxas, e a variação sobre o que entrou. <b>Contra guardar</b>: a diferença para as mesmas moedas do começo, paradas na carteira.</li>
+      <li>É o passado de um começo só: entrar em outro dia daria outro resultado. É estimativa e não prevê o que vem.</li>
+    </ul>`)}</div>`;
 }
 
 // ---------- plano de abertura ----------
@@ -812,7 +949,7 @@ function desenharPlano() {
   const el = $('plano');
   desenharSaldos(); // primeiro: preenche o valor do aporte que o plano lê
   const pl = planejar();
-  desenharComparacao(pl); desenharGrafFaixa(); desenharIL();
+  desenharComparacao(pl); desenharGrafFaixa(); desenharEsperar(pl); desenharTeste(); desenharIL();
   if (!pl) { el.innerHTML = ''; return; }
   if (pl.V < 5) { el.innerHTML = '<p class="aviso">Ponha pelo menos o equivalente a US$ 5 para a posição valer as taxas da rede.</p>'; return; }
   const passos = [];
@@ -823,9 +960,7 @@ function desenharPlano() {
   passos.push(`Abrir a posição com cerca de ${fmtQ(pl.eth2)} ETH e ${fmt(pl.usdc2, 2)} USDC.`);
   el.innerHTML = `
     <div class="nota-bloco">
-      <p>Faixa de <b>${usd(pl.pa)}</b> a <b>${usd(pl.pb)}</b> por ETH, com o ETH a ${usd(pl.P)} agora. Total de cerca de ${usd(pl.V)} (${brl(pl.V * E.usdBrl)}).</p>
-      ${Number.isFinite(pl.porDia) ? `<p>Rendimento esperado: cerca de <b>${usd(pl.porDia)} por dia</b> (${brl(pl.porDia * E.usdBrl)}), ou ${fmt(pl.porDia * 365 / pl.V * 100, 0)}% ao ano, pela média das taxas desta pool nos últimos 7 dias e só enquanto o preço ficar na faixa.</p>` : ''}
-      <p class="suave peq">Se o ETH sair dessa faixa, a posição para de render e vira uma moeda só: toda ETH se cair, toda USDC se subir. Essa perda não entra no rendimento acima.</p>
+      <p>Abrir com cerca de <b>${usd(pl.V)}</b> (${brl(pl.V * E.usdBrl)}), na faixa de <b>${usd(pl.pa)}</b> a <b>${usd(pl.pb)}</b>.</p>
     </div>
     <details class="ver-passos extra"><summary>Ver os ${passos.length} passos que você vai assinar na MetaMask, um por vez</summary>
     <ol class="passos">${passos.map(p => `<li>${p}</li>`).join('')}</ol></details>
@@ -1103,6 +1238,7 @@ function desenharTudo() {
 let lendo = false;
 async function atualizar() {
   if (lendo) return; lendo = true;
+  if (E.conta && !E.posLidas) { $('posicoes').innerHTML = '<p class="suave">Lendo as suas posições…</p>'; desenharTudo(); } // a primeira leitura demora: avisa em vez de pedir a carteira
   try {
     lerCotacoes().then(desenharCotacoes).catch(() => {}); // à parte: não atrasa nem derruba a leitura da rede
     await lerCoinbase(); await lerPools(); desenharMercado(); if (!E.fluxoAtivo) desenharFaixas();
@@ -1110,17 +1246,31 @@ async function atualizar() {
     await lerRendimento().catch(() => {}); // sem histórico na rede, o plano sai sem a estimativa
     await lerVelas().catch(() => {}); // sem a Coinbase, a comparação sai sem os dias dentro da faixa
     desenharMercado();
+    if (E.aba === 'abrir') lerTeste();
+    if (!E.fluxoAtivo) desenharPlano(); // a aba de abrir não espera a leitura das posições, que demora
     if (E.conta) {
       await lerSaldos();
-      E.posicoes = await lerPosicoes();
+      if (!E.fluxoAtivo) desenharPlano();
+      E.posicoes = await lerPosicoes(); E.posLidas = true;
       avisarSeSaiu();
       desenharTudo(); await lerTudo().catch(() => {}); desenharTudo();
     } else desenharTudo();
     if (!E.fluxoAtivo) { desenharPosicoes(); desenharSaldos(); desenharPlano(); } // não apaga passos em andamento
-    $('ultima').textContent = 'Última leitura às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '. A página relê sozinha a cada 5 minutos enquanto estiver aberta.';
+    $('ultima').textContent = 'Última leitura às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '. Relê sozinho a cada 5 minutos.';
+    if (E.aba === 'abrir') lerTeste();
   } catch (e) {
     $('ultima').innerHTML = '<span class="alerta">Não consegui ler a rede agora: ' + esc(e.message) + '. Tento de novo em 5 minutos.</span>';
   } finally { lendo = false; }
+}
+const ABAS = ['posicoes', 'abrir', 'mercado'];
+function mostrarAba(a) {
+  if (!ABAS.includes(a)) a = 'posicoes';
+  E.aba = a;
+  document.querySelectorAll('.aba').forEach(s => { s.hidden = s.id !== 'aba-' + a; });
+  document.querySelectorAll('.abas [data-aba]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.aba === a)));
+  try { history.replaceState(null, '', location.pathname + location.search + '#' + a); } catch (e) { /* sem histórico, a aba só não fica no endereço */ }
+  desenharGrafico(); desenharLinhasCot(); // desenhos feitos com a aba escondida saem sem largura
+  if (a === 'abrir') lerTeste();
 }
 function avisarSeSaiu() {
   for (const x of E.posicoes) {
@@ -1156,12 +1306,15 @@ function ligar() {
     $('btnAvisos').textContent = r === 'granted' ? 'Avisos ligados nesta aba' : 'Avisos recusados pelo navegador';
   };
   document.addEventListener('input', ev => { if (ev.target.id === 'qAporte') { ev.target.dataset.mexido = '1'; desenharSaldos(); desenharPlano(); } });
-  document.addEventListener('change', ev => { if (ev.target.name === 'pool' || ev.target.name === 'faixa') { desenharPlano(); desenharGrafico(); desenharSaldos(); } });
+  document.addEventListener('change', ev => { if (ev.target.name === 'pool' || ev.target.name === 'faixa') { desenharPlano(); desenharGrafico(); desenharSaldos(); if (ev.target.name === 'pool') lerTeste(); } });
+  document.addEventListener('toggle', ev => { const d = ev.target; if (d && d.dataset && d.dataset.exp) E.exp[d.dataset.exp] = d.open; }, true);
   let espera; window.addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(() => { desenharGrafico(); desenharLinhasCot(); }, 150); });
   ligarGrafFaixa();
   document.addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.id === 'btnAbrir') { acaoAbrir(); return; }
+    if (b.dataset.aba) { mostrarAba(b.dataset.aba); return; }
+    if (b.dataset.teste) { E.testeDias = +b.dataset.teste; desenharTeste(); return; }
     if (b.dataset.vela) { E.vela = +b.dataset.vela; document.querySelectorAll('[data-vela]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); desenharCotacoes(); return; }
     if (b.dataset.rede) { E.redePools = b.dataset.rede; document.querySelectorAll('[data-rede]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); verPools(); return; }
     if (b.dataset.periodo) { E.periodo = +b.dataset.periodo; document.querySelectorAll('[data-periodo]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); desenharCotacoes(); return; }
@@ -1171,13 +1324,14 @@ function ligar() {
     const x = E.posicoes.find(p => String(p.id) === art.dataset.id), alvo = art.querySelector('.fluxo');
     if (b.dataset.acao === 'coletar') acaoColetar(x, alvo);
     if (b.dataset.acao === 'tirar') acaoTirar(x, alvo);
-    if (b.dataset.acao === 'remanejar') acaoTirar(x, alvo, () => { $('abrir').scrollIntoView({ behavior: 'auto' }); $('ultima').textContent = 'Liquidez tirada. Agora escolha a faixa nova em "Abrir uma posição".'; });
+    if (b.dataset.acao === 'remanejar') acaoTirar(x, alvo, () => { mostrarAba('abrir'); const av = $('avisoAbrir'); av.textContent = 'Liquidez tirada. Agora escolha a faixa nova.'; av.hidden = false; window.scrollTo(0, 0); });
   });
   if (window.ethereum) {
     if (!E.soLeitura) window.ethereum.request({ method: 'eth_accounts' }).then(c => { if (c && c[0]) { E.conta = c[0]; mostrarConta(); atualizar(); } }).catch(() => {});
     window.ethereum.on && window.ethereum.on('accountsChanged', c => { E.conta = c[0] || null; E.posicoes = []; E.saldo = null; mostrarConta(); atualizar(); });
     window.ethereum.on && window.ethereum.on('chainChanged', () => atualizar());
   }
+  mostrarAba(location.hash.slice(1));
   mostrarConta(); atualizar();
   setInterval(atualizar, 5 * 60 * 1000);
 }

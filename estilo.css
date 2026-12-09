@@ -29,7 +29,7 @@ b{font-weight:600}
 .ok{color:var(--ok)} .alerta{color:var(--alerta)} .aviso{color:var(--aviso)}
 
 /* topo */
-.topo{display:flex; align-items:center; gap:16px; padding:12px max(32px, calc((100% - 1180px) / 2 + 32px)); border-bottom:1px solid var(--fio); max-width:none}
+.topo{display:flex; align-items:center; gap:16px; padding:12px max(32px, calc((100% - 1180px) / 2 + 32px)); max-width:none}
 .topo .conta{font-size:.8125rem; color:var(--suave); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1}
 .acoes-topo{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
 
@@ -247,3 +247,24 @@ footer{margin-top:20px; font-size:.8125rem; color:var(--suave)}
 .tem{display:flex; justify-content:space-between; align-items:flex-start; gap:8px; font-size:.8125rem}
 .tem span{min-width:0}
 button.mini{min-height:32px; padding:4px 10px; font-size:.8125rem; flex:none}
+
+/* versão 18: abas e explicações fechadas */
+[hidden]{display:none!important}
+.abas{display:flex; gap:4px; padding:0 max(32px, calc((100% - 1180px) / 2 + 32px)); border-bottom:1px solid var(--fio); overflow-x:auto}
+.abas button{border:0; border-radius:0; background:none; color:var(--suave); min-height:48px; padding:8px 14px; border-bottom:2px solid transparent; white-space:nowrap; font-size:.9375rem}
+.abas button:hover{background:none; color:var(--tinta)}
+.abas button[aria-pressed="true"]{color:var(--tinta); border-bottom-color:var(--destaque); font-weight:600}
+.cx.so{margin-bottom:32px}
+.nota-bloco .linha:first-child{padding-top:0}
+.nota-bloco h3{margin-bottom:6px}
+.teste .cot-cab{margin-bottom:6px}
+.teste .il{margin-top:6px}
+.posicao .extra{margin-top:8px}
+.posicao .extra .balanco{border-top:0; margin-top:0; padding-top:0}
+@media (max-width:860px){ .abas{padding:0 8px} }
+#aba-abrir{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.fx, .fx-cab{grid-template-columns:minmax(0,1fr) repeat(3, minmax(4.25rem, 6.25rem))}
+.escolhas label{min-width:0}
+@media (max-width:1020px){ #aba-abrir{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:560px){ .fx{grid-template-columns:repeat(3, auto)} }
+@media (max-width:560px){ .teste .il table{font-size:.8125rem} .teste .il th, .teste .il td{padding:7px 4px} .teste .il td:first-child{max-width:6.5rem} }

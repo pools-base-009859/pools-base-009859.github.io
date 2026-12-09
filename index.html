@@ -10,8 +10,8 @@
 <meta name="color-scheme" content="dark">
 <title>Pools na Base</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="estilo.css?v=17">
-<script src="app.js?v=17" defer></script>
+<link rel="stylesheet" href="estilo.css?v=18">
+<script src="app.js?v=18" defer></script>
 </head>
 <body>
 <header class="topo">
@@ -20,18 +20,77 @@
   <div class="acoes-topo"><a class="botao" href="carteira.html">Carteira completa</a>
   <button class="principal" id="btnConectar">Conectar a MetaMask</button></div>
 </header>
+<nav class="abas" aria-label="Partes do app">
+  <button type="button" data-aba="posicoes" aria-pressed="true">Minhas posições</button>
+  <button type="button" data-aba="abrir" aria-pressed="false">Abrir posição</button>
+  <button type="button" data-aba="mercado" aria-pressed="false">Mercado</button>
+</nav>
 <main>
- <div class="heroi">
+ <div class="aba duas" id="aba-posicoes">
   <section class="cx" aria-labelledby="tTudo">
     <h2 id="tTudo" class="rot">Tudo o que você tem</h2>
     <div id="tudo"><p class="suave">Conecte a carteira para ver o total de tudo o que você tem.</p></div>
   </section>
-  <section class="cx" id="mercado" aria-live="polite">
-    <p class="suave">Lendo o preço do ETH…</p>
+  <section aria-labelledby="tPos">
+    <h2 id="tPos">Suas posições</h2>
+    <div id="posicoes"><p class="suave">Conecte a carteira para ver as suas posições na Uniswap.</p></div>
+    <div class="acoes">
+      <button id="btnAtualizar">Atualizar agora</button>
+      <button id="btnAvisos">Avisar quando sair da faixa</button>
+    </div>
+    <p class="suave peq" id="ultima"></p>
   </section>
  </div>
- <section class="cotacoes" aria-labelledby="tCot">
-  <div class="cot-cab">
+
+ <div class="aba duas" id="aba-abrir" hidden>
+  <section id="abrir" aria-labelledby="tAbrir">
+    <h2 id="tAbrir">Abrir uma posição ETH com USDC</h2>
+    <p class="aviso peq" id="avisoAbrir" hidden></p>
+    <fieldset>
+      <legend>Pool</legend>
+      <div class="escolhas" id="escolhaPool">
+        <label><input type="radio" name="pool" value="500" checked><span><b>Taxa de 0,05%</b></span></label>
+        <label><input type="radio" name="pool" value="3000"><span><b>Taxa de 0,3%</b></span></label>
+      </div>
+      <details class="extra"><summary>Qual a diferença</summary><p class="suave peq">A taxa é o que cada troca paga para quem deixou dinheiro na pool. Na de 0,05% passam mais trocas e cada uma paga pouco; é a mais usada. Na de 0,3% passam menos trocas e cada uma paga seis vezes mais. Os números de cada faixa, abaixo, já mudam conforme a pool marcada.</p></details>
+    </fieldset>
+    <fieldset>
+      <legend>Faixa de preço</legend>
+      <div class="escolhas faixas" id="escolhaFaixa"></div>
+      <div id="comoLer"></div>
+      <div class="escolher">
+        <p class="rot">Arraste o piso ou o teto, ou digite os preços.</p>
+        <svg class="grafico grafico-faixa" id="grafFaixa" role="img" aria-label="Preço do ETH nos últimos dias com a faixa escolhida; arraste as linhas para mudar o piso e o teto"></svg>
+        <div class="dois limites">
+          <div class="campo"><label for="lPiso">Piso, em US$</label><input id="lPiso" inputmode="decimal" autocomplete="off"></div>
+          <div class="campo"><label for="lTeto">Teto, em US$</label><input id="lTeto" inputmode="decimal" autocomplete="off"></div>
+        </div>
+        <div id="ondeEsta"></div>
+      </div>
+    </fieldset>
+  </section>
+  <section aria-label="Quanto aportar e o que esperar">
+    <fieldset>
+      <legend>Quanto aportar</legend>
+      <div class="campo"><label for="qAporte">Valor total da posição, em US$</label><input id="qAporte" inputmode="decimal" autocomplete="off" placeholder="Ex.: 100" aria-describedby="aporte">
+        <div class="periodos atalhos" role="group" aria-label="Parte do que está livre na Base">
+          <button type="button" class="mini" data-pct="25">25%</button><button type="button" class="mini" data-pct="50">50%</button><button type="button" class="mini" data-pct="75">75%</button><button type="button" class="mini" data-pct="100">Tudo o que está livre</button>
+        </div></div>
+      <div id="aporte" aria-live="polite"></div>
+    </fieldset>
+    <div id="esperar"></div>
+    <div id="teste"></div>
+    <div id="riscoIL"></div>
+    <div id="plano"></div>
+  </section>
+ </div>
+
+ <div class="aba" id="aba-mercado" hidden>
+  <section class="cx so" id="mercado" aria-live="polite">
+    <p class="suave">Lendo o preço do ETH…</p>
+  </section>
+  <section class="cotacoes" aria-labelledby="tCot">
+   <div class="cot-cab">
     <h2 id="tCot">Cotações</h2>
     <div class="botoes-cot">
     <div class="periodos" role="group" aria-label="Desenho dos gráficos">
@@ -47,12 +106,12 @@
       <button type="button" data-periodo="365" aria-pressed="false">1 ano</button>
     </div>
     </div>
-  </div>
-  <div class="cot-grade" id="cotacoes"><p class="suave">Lendo as cotações…</p></div>
-  <p class="suave peq">Bitcoin, Ethereum e Solana em dólar pela Coinbase, com o valor em reais embaixo. Dólar em reais pela AwesomeAPI. Na linha, o fechamento de cada dia. Nas velas, cada barra junta o período escolhido: o corpo vai da abertura ao fechamento (verde se subiu, vermelho se caiu) e o fio, da mínima à máxima. A última vela termina agora.</p>
- </section>
- <section class="cotacoes" aria-labelledby="tOutras">
-  <div class="cot-cab">
+   </div>
+   <div class="cot-grade" id="cotacoes"><p class="suave">Lendo as cotações…</p></div>
+   <details class="extra"><summary>Como ler os gráficos</summary><p class="suave peq">Bitcoin, Ethereum e Solana em dólar pela Coinbase, com o valor em reais embaixo. Dólar em reais pela AwesomeAPI. Na linha, o fechamento de cada dia. Nas velas, cada barra junta o período escolhido: o corpo vai da abertura ao fechamento (verde se subiu, vermelho se caiu) e o fio, da mínima à máxima. A última vela termina agora.</p></details>
+  </section>
+  <section class="cotacoes" aria-labelledby="tOutras">
+   <div class="cot-cab">
     <h2 id="tOutras">Pools para comparar</h2>
     <div class="periodos" role="group" aria-label="Rede">
       <button type="button" data-rede="base" aria-pressed="true">Base</button>
@@ -61,55 +120,9 @@
       <button type="button" data-rede="solana" aria-pressed="false">Solana</button>
       <button type="button" data-rede="bsc" aria-pressed="false">BNB Chain</button>
     </div>
-  </div>
-  <div class="cx" id="listaPools"><p class="suave">Lendo as pools…</p></div>
-  <p class="suave peq">As pools mais negociadas de ETH, BTC, SOL e BNB com dólar digital (USDC, USDT) ou entre si, com pelo menos US$ 250 mil dentro, pela GeckoTerminal. "Rende por ano" é a conta das taxas das últimas 24 horas sobre todo o dinheiro da pool; numa faixa estreita a sua parte rende mais, e um dia agitado infla o número. Com "?" a GeckoTerminal não informa a taxa. Clique no par para ver a pool. Abrir posição pelo app, por enquanto, só na Base.</p>
- </section>
- <div class="duas">
-  <section aria-labelledby="tPos">
-    <h2 id="tPos">Suas posições</h2>
-    <div id="posicoes"><p class="suave">Conecte a carteira para ver as suas posições na Uniswap.</p></div>
-    <div class="acoes">
-      <button id="btnAtualizar">Atualizar agora</button>
-      <button id="btnAvisos">Avisar quando sair da faixa</button>
-    </div>
-    <p class="suave peq" id="ultima"></p>
-  </section>
-
-  <section id="abrir" aria-labelledby="tAbrir">
-    <h2 id="tAbrir">Abrir uma posição ETH com USDC</h2>
-    <fieldset>
-      <legend>Pool</legend>
-      <div class="escolhas" id="escolhaPool">
-        <label><input type="radio" name="pool" value="500" checked><span><b>Taxa de 0,05%</b><br><span class="suave peq">A mais usada: mais trocas passam por ela, cada uma paga pouco.</span></span></label>
-        <label><input type="radio" name="pool" value="3000"><span><b>Taxa de 0,3%</b><br><span class="suave peq">Menos trocas, cada uma paga seis vezes mais.</span></span></label>
-      </div>
-    </fieldset>
-    <fieldset>
-      <legend>Faixa de preço</legend>
-      <div id="comparar"></div>
-      <div class="escolhas faixas" id="escolhaFaixa"></div>
-      <div class="escolher">
-        <p class="rot">Arraste o piso ou o teto no gráfico, ou digite os preços. A faixa marcada passa a ser a sua.</p>
-        <svg class="grafico grafico-faixa" id="grafFaixa" role="img" aria-label="Preço do ETH nos últimos dias com a faixa escolhida; arraste as linhas para mudar o piso e o teto"></svg>
-        <div class="dois limites">
-          <div class="campo"><label for="lPiso">Piso, em US$</label><input id="lPiso" inputmode="decimal" autocomplete="off"></div>
-          <div class="campo"><label for="lTeto">Teto, em US$</label><input id="lTeto" inputmode="decimal" autocomplete="off"></div>
-        </div>
-        <div id="ondeEsta"></div>
-      </div>
-      <div id="riscoIL"></div>
-      <div id="comoLer"></div>
-    </fieldset>
-    <fieldset>
-      <legend>Quanto aportar</legend>
-      <div class="campo"><label for="qAporte">Valor total da posição, em US$</label><input id="qAporte" inputmode="decimal" autocomplete="off" placeholder="Ex.: 100" aria-describedby="aporte">
-        <div class="periodos atalhos" role="group" aria-label="Parte do que está livre na Base">
-          <button type="button" class="mini" data-pct="25">25%</button><button type="button" class="mini" data-pct="50">50%</button><button type="button" class="mini" data-pct="75">75%</button><button type="button" class="mini" data-pct="100">Tudo o que está livre</button>
-        </div></div>
-      <div id="aporte" aria-live="polite"></div>
-    </fieldset>
-    <div id="plano"></div>
+   </div>
+   <div class="cx" id="listaPools"><p class="suave">Lendo as pools…</p></div>
+   <details class="extra"><summary>Como ler a tabela</summary><p class="suave peq">As pools mais negociadas de ETH, BTC, SOL e BNB com dólar digital (USDC, USDT) ou entre si, com pelo menos US$ 250 mil dentro, pela GeckoTerminal. "Rende por ano" é a conta das taxas das últimas 24 horas sobre todo o dinheiro da pool; numa faixa estreita a sua parte rende mais, e um dia agitado infla o número. Com "?" a GeckoTerminal não informa a taxa. Clique no par para ver a pool. Abrir posição pelo app, por enquanto, só na Base.</p></details>
   </section>
  </div>
 
@@ -129,7 +142,7 @@
   </section>
 
   <footer>
-    Endereços: <a href="https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments" rel="noopener noreferrer" target="_blank">Uniswap na Base</a> e <a href="https://developers.circle.com/stablecoins/usdc-contract-addresses" rel="noopener noreferrer" target="_blank">USDC da Circle</a>. Preços: a própria pool e a Coinbase. <span class="versao">Versão 17, de 09/12/2026.</span>
+    Endereços: <a href="https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments" rel="noopener noreferrer" target="_blank">Uniswap na Base</a> e <a href="https://developers.circle.com/stablecoins/usdc-contract-addresses" rel="noopener noreferrer" target="_blank">USDC da Circle</a>. Preços: a própria pool e a Coinbase. <span class="versao">Versão 18, de 09/12/2026.</span>
   </footer>
 </main>
 </body>

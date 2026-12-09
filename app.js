@@ -590,16 +590,27 @@ function livres() {
   const eth = deUnidade(E.saldo.eth, 18), weth = deUnidade(E.saldo.weth, 18), usdc = deUnidade(E.saldo.usdc, 6);
   return { eth, weth, usdc, ethUsavel: Math.max(0, eth - RESERVA_ETH) + weth };
 }
-function desenharSaldos() {
-  const L = livres();
-  document.querySelectorAll('[data-max]').forEach(b => b.disabled = !L);
-  if (!L) { $('temEth').textContent = 'Conecte a carteira para ver o seu saldo.'; $('temUsdc').textContent = ''; return; }
-  if (!$('qEth').dataset.mexido) $('qEth').value = fmtQ(L.ethUsavel).replace(/\s/g, '');
-  if (!$('qUsdc').dataset.mexido) $('qUsdc').value = fmt(L.usdc, 2);
-  const usado = id => lerNum($(id).value);
-  $('temEth').textContent = `Saldo: ${fmtQ(L.ethUsavel)} ETH (${usd(L.ethUsavel * E.eth)}), já sem a reserva de 0,0015 ETH para as taxas da rede. O do campo vale ${usd(usado('qEth') * E.eth)}.`;
-  $('temUsdc').textContent = `Saldo: ${fmt(L.usdc, 2)} USDC.`;
-
+// quanto está livre na Base, em dólar (o ETH já sem a reserva para as taxas da rede)
+function livreUsd() { const L = livres(); return L ? { L, eth: L.ethUsavel * E.eth, usdc: L.usdc, total: L.ethUsavel * E.eth + L.usdc } : null; }
+const patrimonio = () => E.tudo ? E.tudo.redes.reduce((a, r) => a + r.moedas.reduce((b, x) => b + (x.v || 0), 0), 0) : NaN;
+const pct = (a, b) => b > 0 ? fmt(a / b * 100, a / b < 0.1 ? 1 : 0) + '%' : '';
+function desenharSaldos() { // o campo do aporte, os atalhos e o quadro com os dois lados
+  const F = livreUsd(), c = $('qAporte');
+  document.querySelectorAll('[data-pct]').forEach(b => b.disabled = !F);
+  if (F && !c.dataset.mexido) c.value = fmt(Math.floor(F.total * 100) / 100, 2);
+  const el = $('aporte'), V = lerNum(c.value), d = divisao();
+  if (!d) { el.innerHTML = ''; return; }
+  const pl = planejar(), ladoE = pl ? pl.eth2 * pl.P : V * (1 - d.frac), ladoU = pl ? pl.usdc2 : V * d.frac;
+  const pat = patrimonio(), passa = F && V > F.total + 0.01;
+  const troca = pl && pl.troca ? (pl.troca.de === 'USDC' ? `Antes, o app troca ${usd(pl.troca.q)} de USDC por ETH para chegar nessa divisão.` : `Antes, o app troca ${usd(pl.troca.q * pl.P)} de ETH (${fmtQ(pl.troca.q)} ETH) por USDC para chegar nessa divisão.`) : F && V > 0 ? 'Você já tem cada lado na medida: não precisa trocar nada.' : '';
+  el.innerHTML = `
+    ${F ? `<p class="peq">${V > 0 ? `${usd(V)} é <b>${pct(V, F.total)}</b> do que está livre na Base (${usd(F.total)})${Number.isFinite(pat) ? ` e <b>${pct(V, pat)}</b> de tudo o que você tem (${usd(pat)})` : ''}.` : `Livre na Base: ${usd(F.total)}.`}</p>` : '<p class="suave peq">Conecte a carteira para ver quanto isso é do seu patrimônio. Sem ela, o quadro mostra só a divisão.</p>'}
+    ${passa ? `<p class="alerta peq">Passa do que está livre na Base (${usd(F.total)}). O app usa no máximo isso.</p>` : ''}
+    <div class="dois lados">
+      <div class="lado"><p class="rot">Lado ETH</p><b>${usd(ladoE)}</b><span class="suave peq">${fmtQ(ladoE / E.eth)} ETH, ${fmt((1 - d.frac) * 100, 0)}% da posição${F ? `<br>Você tem livre: ${usd(F.eth)}` : ''}</span></div>
+      <div class="lado"><p class="rot">Lado USDC</p><b>${usd(ladoU)}</b><span class="suave peq">${fmt(ladoU, 2)} USDC, ${fmt(d.frac * 100, 0)}% da posição${F ? `<br>Você tem livre: ${usd(F.usdc)}` : ''}</span></div>
+    </div>
+    ${troca ? `<p class="suave peq">${troca} A divisão depende de onde o preço está dentro da faixa: perto do piso, a posição pede mais ETH; perto do teto, mais USDC.</p>` : `<p class="suave peq">A divisão depende de onde o preço está dentro da faixa: perto do piso, a posição pede mais ETH; perto do teto, mais USDC.</p>`}`;
 }
 
 // cada faixa já traz os seus números: rende por dia, dias dentro e perda na beirada
@@ -767,20 +778,27 @@ function desenharIL() {
 }
 
 // ---------- plano de abertura ----------
-function planejar() {
+// quanto da posição a faixa pede em USDC (o resto em ETH), pelo preço de agora
+function divisao() {
   const fee = +document.querySelector('input[name=pool]:checked').value;
-  const faixa = faixaAtual();
-  const pool = E.pools[fee];
-  if (!pool || !E.saldo) return null;
+  const faixa = faixaAtual(), pool = E.pools[fee];
+  if (!pool) return null;
   const P = pool.preco, ln = Math.log(1.0001), [ba, bb] = beiradas(faixa, P);
   if (!(ba < P && bb > P)) return null; // o preço precisa estar dentro da faixa para a posição abrir com as duas moedas
   const tl = Math.floor(Math.log(ba / 1e12) / ln / pool.espaco) * pool.espaco;
   const tu = Math.ceil(Math.log(bb / 1e12) / ln / pool.espaco) * pool.espaco;
   const sp = pool.sp, sa = 1.0001 ** (tl / 2), sb = 1.0001 ** (tu / 2);
   const a0h = (sb - sp) / (sp * sb) / 1e18, a1h = (sp - sa) / 1e6;
-  const fracUsdc = a1h / (a0h * P + a1h);
+  return { fee, faixa, pool, P, tl, tu, sp, sa, sb, frac: a1h / (a0h * P + a1h) };
+}
+function planejar() {
+  const d = divisao(); if (!d || !E.saldo) return null;
+  const { fee, faixa, P, tl, tu, sp, sa, sb } = d, fracUsdc = d.frac;
   const ethLivre = Math.max(0, deUnidade(E.saldo.eth, 18) - RESERVA_ETH), weth = deUnidade(E.saldo.weth, 18), usdcTem = deUnidade(E.saldo.usdc, 6);
-  const eth = Math.min(lerNum($('qEth').value), ethLivre + weth), usdc = Math.min(lerNum($('qUsdc').value), usdcTem);
+  // do valor em dólar para as moedas: usa o que já existe de cada lado e só troca a diferença
+  const Vq = Math.min(lerNum($('qAporte').value), (ethLivre + weth) * P + usdcTem);
+  let usdc = Math.min(usdcTem, fracUsdc * Vq), eth = Math.min(ethLivre + weth, (Vq - usdc) / P);
+  usdc = Math.min(usdcTem, Vq - eth * P);
   const V = eth * P + usdc, alvoU = fracUsdc * V, dif = usdc - alvoU;
   let troca = null, eth2 = eth, usdc2 = usdc;
   if (dif > 1) { troca = { de: 'USDC', q: dif }; eth2 = eth + dif / P * (1 - fee / 1e6 - 0.0005 - DESLIZE_TROCA); usdc2 = alvoU; }
@@ -792,6 +810,7 @@ function planejar() {
 }
 function desenharPlano() {
   const el = $('plano');
+  desenharSaldos(); // primeiro: preenche o valor do aporte que o plano lê
   const pl = planejar();
   desenharComparacao(pl); desenharGrafFaixa(); desenharIL();
   if (!pl) { el.innerHTML = ''; return; }
@@ -972,7 +991,7 @@ function acaoAbrir() {
       const mint = S.mint + h64(C.WETH) + h64(C.USDC) + h64(pl.fee) + h64(pl.tl) + h64(pl.tu) + h64(e) + h64(u) + h64(m0) + h64(m1) + h64(E.conta) + h64(prazo());
       return { to: C.NPM, data: multicall([mint, S.refundETH]), value: e };
     } });
-  rodarPassos($('fluxoAbrir'), passos, () => { $('qEth').dataset.mexido = ''; $('qUsdc').dataset.mexido = ''; });
+  rodarPassos($('fluxoAbrir'), passos, () => { $('qAporte').dataset.mexido = ''; });
 }
 
 // ---------- a carteira toda: saldos lidos direto de cada rede ----------
@@ -1136,8 +1155,8 @@ function ligar() {
     const r = await Notification.requestPermission();
     $('btnAvisos').textContent = r === 'granted' ? 'Avisos ligados nesta aba' : 'Avisos recusados pelo navegador';
   };
-  document.addEventListener('input', ev => { if (ev.target.id === 'qEth' || ev.target.id === 'qUsdc') { ev.target.dataset.mexido = '1'; desenharSaldos(); desenharPlano(); } });
-  document.addEventListener('change', ev => { if (ev.target.name === 'pool' || ev.target.name === 'faixa') { desenharPlano(); desenharGrafico(); } });
+  document.addEventListener('input', ev => { if (ev.target.id === 'qAporte') { ev.target.dataset.mexido = '1'; desenharSaldos(); desenharPlano(); } });
+  document.addEventListener('change', ev => { if (ev.target.name === 'pool' || ev.target.name === 'faixa') { desenharPlano(); desenharGrafico(); desenharSaldos(); } });
   let espera; window.addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(() => { desenharGrafico(); desenharLinhasCot(); }, 150); });
   ligarGrafFaixa();
   document.addEventListener('click', ev => {
@@ -1146,8 +1165,8 @@ function ligar() {
     if (b.dataset.vela) { E.vela = +b.dataset.vela; document.querySelectorAll('[data-vela]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); desenharCotacoes(); return; }
     if (b.dataset.rede) { E.redePools = b.dataset.rede; document.querySelectorAll('[data-rede]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); verPools(); return; }
     if (b.dataset.periodo) { E.periodo = +b.dataset.periodo; document.querySelectorAll('[data-periodo]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); desenharCotacoes(); return; }
-    if (b.dataset.max) { const L = livres(); if (!L) return; const c = b.dataset.max === 'eth' ? $('qEth') : $('qUsdc');
-      c.value = b.dataset.max === 'eth' ? fmtQ(L.ethUsavel).replace(/\s/g, '') : fmt(L.usdc, 2); c.dataset.mexido = '1'; desenharSaldos(); desenharPlano(); return; }
+    if (b.dataset.pct) { const F = livreUsd(); if (!F) return; const c = $('qAporte');
+      c.value = fmt(Math.floor(F.total * +b.dataset.pct) / 100, 2); c.dataset.mexido = '1'; desenharSaldos(); desenharPlano(); return; }
     const art = b.closest('.posicao'); if (!art || !b.dataset.acao) return;
     const x = E.posicoes.find(p => String(p.id) === art.dataset.id), alvo = art.querySelector('.fluxo');
     if (b.dataset.acao === 'coletar') acaoColetar(x, alvo);

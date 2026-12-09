@@ -238,6 +238,12 @@ footer{margin-top:20px; font-size:.8125rem; color:var(--suave)}
 @media (prefers-reduced-motion: reduce){ *{transition:none!important; animation:none!important} }
 .sub{font-size:.8125rem; color:var(--suave); font-weight:500; margin:18px 0 4px}
 .campo label{font-weight:500}
+.atalhos{margin-top:8px}
+.lados{margin:10px 0 6px} .dois.lados{grid-template-columns:1fr 1fr}
+.lado{background:var(--sup); border:1px solid var(--fio); border-radius:var(--raio); padding:12px 14px}
+.lado .rot{margin:0}
+.lado b{display:block; font-size:1.375rem; font-weight:500; margin:2px 0}
+.lado span{display:block}
 .tem{display:flex; justify-content:space-between; align-items:flex-start; gap:8px; font-size:.8125rem}
 .tem span{min-width:0}
 button.mini{min-height:32px; padding:4px 10px; font-size:.8125rem; flex:none}

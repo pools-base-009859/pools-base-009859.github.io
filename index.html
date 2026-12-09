@@ -10,8 +10,8 @@
 <meta name="color-scheme" content="dark">
 <title>Pools na Base</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="estilo.css?v=16">
-<script src="app.js?v=16" defer></script>
+<link rel="stylesheet" href="estilo.css?v=17">
+<script src="app.js?v=17" defer></script>
 </head>
 <body>
 <header class="topo">
@@ -101,12 +101,14 @@
       <div id="riscoIL"></div>
       <div id="comoLer"></div>
     </fieldset>
-    <div class="dois">
-      <div class="campo"><label for="qEth">ETH a usar</label><input id="qEth" inputmode="decimal" autocomplete="off" aria-describedby="temEth">
-        <div class="tem"><span id="temEth" class="suave"></span><button type="button" class="mini" data-max="eth">Usar tudo</button></div></div>
-      <div class="campo"><label for="qUsdc">USDC a usar</label><input id="qUsdc" inputmode="decimal" autocomplete="off" aria-describedby="temUsdc">
-        <div class="tem"><span id="temUsdc" class="suave"></span><button type="button" class="mini" data-max="usdc">Usar tudo</button></div></div>
-    </div>
+    <fieldset>
+      <legend>Quanto aportar</legend>
+      <div class="campo"><label for="qAporte">Valor total da posição, em US$</label><input id="qAporte" inputmode="decimal" autocomplete="off" placeholder="Ex.: 100" aria-describedby="aporte">
+        <div class="periodos atalhos" role="group" aria-label="Parte do que está livre na Base">
+          <button type="button" class="mini" data-pct="25">25%</button><button type="button" class="mini" data-pct="50">50%</button><button type="button" class="mini" data-pct="75">75%</button><button type="button" class="mini" data-pct="100">Tudo o que está livre</button>
+        </div></div>
+      <div id="aporte" aria-live="polite"></div>
+    </fieldset>
     <div id="plano"></div>
   </section>
  </div>
@@ -127,7 +129,7 @@
   </section>
 
   <footer>
-    Endereços: <a href="https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments" rel="noopener noreferrer" target="_blank">Uniswap na Base</a> e <a href="https://developers.circle.com/stablecoins/usdc-contract-addresses" rel="noopener noreferrer" target="_blank">USDC da Circle</a>. Preços: a própria pool e a Coinbase. <span class="versao">Versão 16, de 08/12/2026.</span>
+    Endereços: <a href="https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments" rel="noopener noreferrer" target="_blank">Uniswap na Base</a> e <a href="https://developers.circle.com/stablecoins/usdc-contract-addresses" rel="noopener noreferrer" target="_blank">USDC da Circle</a>. Preços: a própria pool e a Coinbase. <span class="versao">Versão 17, de 09/12/2026.</span>
   </footer>
 </main>
 </body>
